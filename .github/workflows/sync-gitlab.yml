@@ -1,0 +1,58 @@
+name: Mirror to SSAFY GitLab (Backend)
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+    tags:
+      - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to SSAFY GitLab (Backend)
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_GROUP_URL: ${{ secrets.GITLAB_GROUP_URL }}
+          GITLAB_PROJECT: Backend
+        run: |
+          if [ -z "$GITLAB_TOKEN" ] || [ -z "$GITLAB_GROUP_URL" ]; then
+            echo "::notice::GITLAB_TOKEN 또는 GITLAB_GROUP_URL 시크릿이 아직 등록되지 않아 미러링을 건너뜁니다."
+            exit 0
+          fi
+
+          CLEAN_GROUP="${GITLAB_GROUP_URL#https://}"
+          CLEAN_GROUP="${CLEAN_GROUP#http://}"
+          CLEAN_GROUP="${CLEAN_GROUP%/}"
+          echo "::add-mask::${CLEAN_GROUP}"
+
+          TARGET_URL="https://oauth2:${GITLAB_TOKEN}@${CLEAN_GROUP}/${GITLAB_PROJECT}.git"
+
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            git fetch origin --prune --tags
+            for branch in main develop; do
+              if git show-ref --verify --quiet "refs/remotes/origin/${branch}"; then
+                git push "$TARGET_URL" "refs/remotes/origin/${branch}:refs/heads/${branch}"
+              fi
+            done
+            git push "$TARGET_URL" --tags
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            git push "$TARGET_URL" "${GITHUB_REF}:${GITHUB_REF}"
+          else
+            git push "$TARGET_URL" "HEAD:${GITHUB_REF}"
+          fi

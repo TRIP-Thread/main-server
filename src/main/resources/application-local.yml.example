@@ -1,0 +1,37 @@
+# 본 파일을 복사해 application-local.yml로 저장한 뒤 실제 값을 입력하세요.
+# application-local.yml은 .gitignore에 등록되어 Git에 커밋되지 않습니다.
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/trip_thread?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: root
+    password: your-mysql-password
+
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: your-email@gmail.com
+    password: your-app-password
+
+  ai:
+    openai:
+      api-key: your-openai-or-gms-api-key
+      # SSAFY GMS 사용 시 GMS OpenAI 호환 Base URL로 변경하세요.
+      base-url: https://api.openai.com
+      chat:
+        options:
+          model: gpt-4o-mini
+
+app:
+  jwt:
+    # 운영·팀 공용 로컬 테스트 시 최소 32바이트 이상의 무작위 문자열 사용
+    secret: replace-with-your-own-32-byte-minimum-secret-key-value
+    cookie-secure: false
+    cookie-same-site: Lax
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+  storage:
+    upload-dir: ./uploads
+  tour-api:
+    service-key: your-tour-api-service-key

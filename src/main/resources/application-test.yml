@@ -1,0 +1,19 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration
+      - org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration
+
+app:
+  jwt:
+    secret: test-only-trip-thread-jwt-secret-key-minimum-32-bytes-0123456789
+    access-expiration-seconds: 1800
+    refresh-expiration-seconds: 1209600
+    cookie-secure: false
+    cookie-same-site: Lax
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+  storage:
+    upload-dir: ./target/test-uploads

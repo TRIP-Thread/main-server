@@ -49,7 +49,7 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:trip-thread-local-dev-jwt-secret-key-at-least-32-bytes-long}
+    secret: ${JWT_SECRET:}
     access-expiration-seconds: ${JWT_ACCESS_EXP_SECONDS:1800}
     refresh-expiration-seconds: ${JWT_REFRESH_EXP_SECONDS:1209600}
     cookie-secure: ${JWT_COOKIE_SECURE:false}

@@ -1,6 +1,7 @@
 -- ============================================================================
 -- TRIP Thread MySQL 8.x Schema DDL
--- Source of Truth: docs/database/schema.dbml (v1.2 초기 최종본, 7개 도메인 · 19개 테이블)
+-- Source of Truth: TRIP-Thread/docs의 database/schema.dbml (v1.2, 7개 도메인 · 19개 테이블)
+-- ERD revision: https://github.com/TRIP-Thread/docs/blob/86ebd2fb18e479f9f5d9220eb96305bfc530131a/database/schema.dbml
 -- Database: trip_thread (utf8mb4 / utf8mb4_0900_ai_ci / InnoDB)
 -- ============================================================================
 

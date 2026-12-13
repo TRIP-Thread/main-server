@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
 @RestControllerAdvice
@@ -93,6 +94,12 @@ public class GlobalExceptionHandler {
         log.warn("Method not allowed: {}", ex.getMessage());
         return ResponseEntity.status(ErrorCode.COMMON_METHOD_NOT_ALLOWED.getStatus())
                 .body(ErrorResponse.of(ErrorCode.COMMON_METHOD_NOT_ALLOWED));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleResourceNotFound() {
+        return ResponseEntity.status(ErrorCode.COMMON_NOT_FOUND.getStatus())
+                .body(ErrorResponse.of(ErrorCode.COMMON_NOT_FOUND));
     }
 
     @ExceptionHandler(Exception.class)

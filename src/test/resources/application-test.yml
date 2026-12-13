@@ -1,3 +1,4 @@
+# Test fixtures are available only on the test classpath.
 spring:
   autoconfigure:
     exclude:

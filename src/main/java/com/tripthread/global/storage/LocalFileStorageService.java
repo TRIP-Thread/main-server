@@ -72,6 +72,11 @@ public class LocalFileStorageService implements FileStorageService {
             }
             return URL_PREFIX + category + "/" + year + "/" + month + "/" + filename;
         } catch (IOException ex) {
+            try {
+                Files.deleteIfExists(targetFile);
+            } catch (IOException cleanupFailure) {
+                ex.addSuppressed(cleanupFailure);
+            }
             log.error("Failed to store image file into {}", targetFile, ex);
             throw new BusinessException(ErrorCode.FILE_STORAGE_FAILED);
         }

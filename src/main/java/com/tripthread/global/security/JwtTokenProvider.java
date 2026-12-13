@@ -31,11 +31,16 @@ public class JwtTokenProvider {
     private final JwtProperties jwtProperties;
 
     public JwtTokenProvider(JwtProperties jwtProperties) {
-        if (jwtProperties.secret() == null || jwtProperties.secret().getBytes(StandardCharsets.UTF_8).length < 32) {
+        String secret = jwtProperties.secret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalArgumentException("Configure JWT_SECRET or app.jwt.secret before starting the application");
+        }
+        byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (secretBytes.length < 32) {
             throw new IllegalArgumentException("app.jwt.secret must be at least 32 bytes long");
         }
         this.jwtProperties = jwtProperties;
-        this.secretKey = Keys.hmacShaKeyFor(jwtProperties.secret().getBytes(StandardCharsets.UTF_8));
+        this.secretKey = Keys.hmacShaKeyFor(secretBytes);
     }
 
     public String createAccessToken(Long userId, String email, UserRole role) {

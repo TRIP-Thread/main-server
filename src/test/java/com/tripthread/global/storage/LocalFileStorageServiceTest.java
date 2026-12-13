@@ -6,8 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tripthread.global.config.StorageProperties;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +47,35 @@ class LocalFileStorageServiceTest {
 
         storageService.deleteQuietly(url);
         assertThat(Files.exists(stored)).isFalse();
+    }
+
+    @Test
+    @DisplayName("이미지 복사 도중 실패하면 부분 파일을 제거한다")
+    void removesPartialFileWhenCopyFails() throws IOException {
+        MockMultipartFile file = new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[]{1, 2}) {
+            @Override
+            public InputStream getInputStream() {
+                return new InputStream() {
+                    private boolean firstByteRead;
+
+                    @Override
+                    public int read() throws IOException {
+                        if (firstByteRead) {
+                            throw new IOException("Test upload stream interrupted");
+                        }
+                        firstByteRead = true;
+                        return 1;
+                    }
+                };
+            }
+        };
+
+        assertThatThrownBy(() -> storageService.storeImage(file, "profiles"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FILE_STORAGE_FAILED));
+        try (Stream<Path> paths = Files.walk(tempDir)) {
+            assertThat(paths.filter(Files::isRegularFile)).isEmpty();
+        }
     }
 
     @Test

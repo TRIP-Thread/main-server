@@ -33,6 +33,8 @@ CREATE DATABASE IF NOT EXISTS trip_thread
 cp src/main/resources/application-local.yml.example src/main/resources/application-local.yml
 ```
 
+JWT 서명 키는 32바이트 이상으로 만들어 로컬 설정의 `app.jwt.secret`에 입력합니다. 배포 환경에서는 `JWT_SECRET` 환경변수로 주입합니다. 서명 키를 설정하지 않으면 애플리케이션이 시작되지 않습니다.
+
 ### 3. STS 임포트 또는 CLI 실행
 
 - **STS (Eclipse)**: `File` → `Import` → `Maven` → `Existing Maven Projects`로 `main-server` 폴더 선택

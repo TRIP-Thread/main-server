@@ -50,6 +50,14 @@ class SecurityConfigSliceTest {
     }
 
     @Test
+    @DisplayName("존재하지 않는 업로드 리소스는 익명 요청에도 404를 반환한다")
+    void missingUploadReturnsNotFound() throws Exception {
+        mockMvc.perform(get("/uploads/missing-review-regression.png"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
+    }
+
+    @Test
     @DisplayName("비회원이 보호 API에 접근하면 401 COMMON_UNAUTHORIZED ErrorResponse를 반환한다")
     void protectedEndpointRejectsAnonymousWithErrorResponse() throws Exception {
         mockMvc.perform(get("/api/v1/posts"))
@@ -78,6 +86,17 @@ class SecurityConfigSliceTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+    }
+
+    @Test
+    @DisplayName("소문자 bearer도 유효한 JWT를 인증한다")
+    void lowercaseBearerSchemeAuthenticatesValidToken() throws Exception {
+        String userToken = jwtTokenProvider.createAccessToken(10L, "user@example.com", UserRole.USER);
+
+        mockMvc.perform(post("/api/v1/notices")
+                        .header(HttpHeaders.AUTHORIZATION, "bearer " + userToken))
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
     }
 }

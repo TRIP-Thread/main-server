@@ -50,8 +50,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
                         .requestMatchers(
+                                HttpMethod.GET,
                                 "/api/v1/auth/check-email",
-                                "/api/v1/auth/check-nickname",
+                                "/api/v1/auth/check-nickname"
+                        ).permitAll()
+                        .requestMatchers(
+                                HttpMethod.POST,
                                 "/api/v1/auth/email-verifications",
                                 "/api/v1/auth/email-verifications/verify",
                                 "/api/v1/auth/signup",

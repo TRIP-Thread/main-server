@@ -17,8 +17,13 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = HealthController.class)
 @Import({
@@ -27,7 +32,8 @@ import org.springframework.test.web.servlet.MockMvc;
         JwtAuthenticationFilter.class,
         CustomAuthenticationEntryPoint.class,
         CustomAccessDeniedHandler.class,
-        GlobalExceptionHandler.class
+        GlobalExceptionHandler.class,
+        SecurityConfigSliceTest.AuthProbeController.class
 })
 @EnableConfigurationProperties({JwtProperties.class, CorsProperties.class})
 @ActiveProfiles("test")
@@ -55,6 +61,28 @@ class SecurityConfigSliceTest {
         mockMvc.perform(get("/uploads/missing-review-regression.png"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("이메일 중복 확인은 GET 요청만 익명으로 허용한다")
+    void emailCheckAllowsOnlyAnonymousGet() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/check-email"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/v1/auth/check-email"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+    }
+
+    @Test
+    @DisplayName("로그인은 POST 요청만 익명으로 허용한다")
+    void loginAllowsOnlyAnonymousPost() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/auth/login"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
     }
 
     @Test
@@ -98,5 +126,16 @@ class SecurityConfigSliceTest {
                         .header(HttpHeaders.AUTHORIZATION, "bearer " + userToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+    }
+    @RestController
+    static class AuthProbeController {
+
+        @RequestMapping(
+                path = {"/api/v1/auth/check-email", "/api/v1/auth/login"},
+                method = {RequestMethod.GET, RequestMethod.POST}
+        )
+        @ResponseStatus(HttpStatus.NO_CONTENT)
+        void acceptRequest() {
+        }
     }
 }

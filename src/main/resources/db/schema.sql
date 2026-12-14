@@ -1,7 +1,7 @@
 -- ============================================================================
 -- TRIP Thread MySQL 8.x Schema DDL
 -- Source of Truth: TRIP-Thread/docs의 database/schema.dbml (v1.2, 7개 도메인 · 19개 테이블)
--- ERD revision: https://github.com/TRIP-Thread/docs/blob/86ebd2fb18e479f9f5d9220eb96305bfc530131a/database/schema.dbml
+-- ERD revision: https://github.com/TRIP-Thread/docs/blob/a7a7ff0eb495c98b570b109a380b95980ef755b0/database/schema.dbml
 -- Database: trip_thread (utf8mb4 / utf8mb4_0900_ai_ci / InnoDB)
 -- ============================================================================
 
@@ -222,7 +222,9 @@ CREATE TABLE IF NOT EXISTS trip_invitations (
     inviter_user_id BIGINT   NOT NULL,
     invitee_user_id BIGINT   NOT NULL,
     status          ENUM('PENDING', 'ACCEPTED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
-    pending_guard   TINYINT  NULL DEFAULT 1,
+    pending_guard   TINYINT GENERATED ALWAYS AS (
+        CASE WHEN status = 'PENDING' THEN 1 ELSE NULL END
+    ) VIRTUAL,
     responded_at    DATETIME NULL,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),

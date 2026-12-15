@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
+import com.tripthread.domain.user.mapper.UserMapper;
 import com.tripthread.domain.user.mapper.UserSummaryMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@MockitoBean(types = {TripMapper.class, TripMemberMapper.class, InvitationMapper.class, UserSummaryMapper.class})
+@MockitoBean(types = {
+        InvitationMapper.class, TripMapper.class, TripMemberMapper.class, UserMapper.class, UserSummaryMapper.class
+})
 class OpenApiSecurityTest {
 
     @Autowired
@@ -55,5 +58,17 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/invitations'].post.tags[0]").value("초대"))
                 .andExpect(jsonPath("$.paths['/api/v1/health'].get.summary").value("백엔드 서버 응답 확인"))
                 .andExpect(jsonPath("$.paths['/api/v1/health'].get.tags[0]").value("서버 상태"));
+    }
+
+    @Test
+    void publicAuthChecksOverrideDefaultBearerSecurity() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/check-email'].get.security").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/check-email'].get.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/check-email'].get.parameters[0].name").value("email"))
+                .andExpect(jsonPath("$.paths['/api/v1/auth/check-nickname'].get.security").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/check-nickname'].get.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/check-nickname'].get.parameters[0].name").value("nickname"));
     }
 }

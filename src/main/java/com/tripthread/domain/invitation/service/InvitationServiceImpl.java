@@ -1,0 +1,68 @@
+package com.tripthread.domain.invitation.service;
+
+import com.tripthread.domain.invitation.domain.TripInvitation;
+import com.tripthread.domain.invitation.dto.response.InvitationItem;
+import com.tripthread.domain.invitation.enums.InvitationStatus;
+import com.tripthread.domain.invitation.mapper.InvitationMapper;
+import com.tripthread.domain.trip.domain.Trip;
+import com.tripthread.domain.trip.service.TripService;
+import com.tripthread.domain.user.dto.response.UserSummary;
+import com.tripthread.domain.user.service.UserSummaryService;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class InvitationServiceImpl implements InvitationService {
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+
+    private final InvitationMapper invitationMapper;
+    private final TripService tripService;
+    private final UserSummaryService userSummaryService;
+
+    @Override
+    @Transactional
+    public InvitationItem sendInvitation(Long tripId, Long inviterUserId, Long inviteeUserId) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, inviterUserId);
+        if (inviterUserId.equals(inviteeUserId)) {
+            throw new BusinessException(ErrorCode.INV_SELF_NOT_ALLOWED);
+        }
+
+        UserSummary invitee = userSummaryService.getActiveSummary(inviteeUserId);
+        if (tripService.isActiveMember(tripId, inviteeUserId)) {
+            throw new BusinessException(ErrorCode.INV_ALREADY_MEMBER);
+        }
+        if (invitationMapper.existsPending(tripId, inviteeUserId)) {
+            throw new BusinessException(ErrorCode.INV_ALREADY_PENDING);
+        }
+
+        UserSummary inviter = userSummaryService.getActiveSummary(inviterUserId);
+        OffsetDateTime requestedAt = OffsetDateTime.now(KST).truncatedTo(ChronoUnit.SECONDS);
+        TripInvitation invitation = TripInvitation.builder()
+                .tripId(tripId)
+                .inviterUserId(inviterUserId)
+                .inviteeUserId(inviteeUserId)
+                .status(InvitationStatus.PENDING)
+                .createdAt(requestedAt.toLocalDateTime())
+                .build();
+        try {
+            invitationMapper.insert(invitation);
+        } catch (DuplicateKeyException exception) {
+            // The database generates the primary key. A duplicate here comes from pending_guard.
+            throw new BusinessException(ErrorCode.INV_ALREADY_PENDING);
+        }
+
+        return new InvitationItem(
+                invitation.getId(), tripId, trip.getTitle(), trip.getStartDate(), trip.getEndDate(),
+                inviter, invitee, invitation.getStatus(), requestedAt, null
+        );
+    }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.invitation.mapper.InvitationMapper">
+
+    <select id="existsPending" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM trip_invitations
+            WHERE trip_id = #{tripId}
+              AND invitee_user_id = #{inviteeUserId}
+              AND pending_guard = 1
+        )
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO trip_invitations (trip_id, inviter_user_id, invitee_user_id, status, created_at)
+        VALUES (#{tripId}, #{inviterUserId}, #{inviteeUserId}, #{status}, #{createdAt})
+    </insert>
+</mapper>

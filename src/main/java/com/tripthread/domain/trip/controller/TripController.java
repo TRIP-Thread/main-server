@@ -5,6 +5,8 @@ import com.tripthread.domain.trip.dto.response.CreateTripResponse;
 import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.global.response.ApiResponse;
 import com.tripthread.global.security.AuthPrincipal;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -18,11 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/trips")
+@Tag(name = "여행방")
 public class TripController {
 
     private final TripService tripService;
 
     @PostMapping
+    @Operation(summary = "여행방 생성", description = "여행명과 기간을 받아 여행방을 만들고 요청자를 첫 멤버로 등록합니다.")
     public ResponseEntity<ApiResponse<CreateTripResponse>> createTrip(
             @AuthenticationPrincipal AuthPrincipal principal,
             @Valid @RequestBody CreateTripRequest request

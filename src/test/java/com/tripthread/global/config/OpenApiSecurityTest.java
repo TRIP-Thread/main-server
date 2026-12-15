@@ -43,4 +43,17 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.components.schemas.CreateInvitationRequest.properties.inviteeUserId.type")
                         .value("integer"));
     }
+
+    @Test
+    void endpointsPublishTitlesAndTags() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("TRIP Thread 백엔드 API"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips'].post.summary").value("여행방 생성"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips'].post.tags[0]").value("여행방"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/invitations'].post.summary").value("여행방 초대 발송"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/invitations'].post.tags[0]").value("초대"))
+                .andExpect(jsonPath("$.paths['/api/v1/health'].get.summary").value("백엔드 서버 응답 확인"))
+                .andExpect(jsonPath("$.paths['/api/v1/health'].get.tags[0]").value("서버 상태"));
+    }
 }

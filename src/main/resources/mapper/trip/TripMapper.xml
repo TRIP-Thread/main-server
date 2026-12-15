@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.trip.mapper.TripMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO trips (title, start_date, end_date, created_by_user_id)
+        VALUES (#{title}, #{startDate}, #{endDate}, #{createdByUserId})
+    </insert>
+
+    <sql id="selectActiveTrip">
+        SELECT id, title, start_date, end_date, planning_version, created_by_user_id
+        FROM trips
+        WHERE id = #{tripId}
+          AND deleted_at IS NULL
+    </sql>
+
+    <select id="findActiveById" resultType="com.tripthread.domain.trip.domain.Trip">
+        <include refid="selectActiveTrip"/>
+    </select>
+
+    <select id="findActiveByIdForUpdate" resultType="com.tripthread.domain.trip.domain.Trip">
+        <include refid="selectActiveTrip"/>
+        FOR UPDATE
+    </select>
+</mapper>

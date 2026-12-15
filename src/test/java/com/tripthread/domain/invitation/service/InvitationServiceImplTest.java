@@ -8,11 +8,14 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tripthread.domain.invitation.domain.TripInvitation;
 import com.tripthread.domain.invitation.dto.response.InvitationItem;
+import com.tripthread.domain.invitation.enums.InvitationListScope;
 import com.tripthread.domain.invitation.enums.InvitationStatus;
+import com.tripthread.domain.invitation.mapper.InvitationListRow;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.service.TripService;
@@ -20,10 +23,16 @@ import com.tripthread.domain.user.dto.response.UserSummary;
 import com.tripthread.domain.user.service.UserSummaryService;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import com.tripthread.global.response.PageResponse;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -134,6 +143,48 @@ class InvitationServiceImplTest {
                 .when(invitationMapper).insert(any(TripInvitation.class));
 
         assertSendFails(INVITEE_ID, ErrorCode.INV_ALREADY_PENDING);
+    }
+
+    @Test
+    void sentPagePreservesResponseStatusAndInterpretsStoredTimesAsKst() {
+        when(invitationMapper.countVisible(INVITER_ID, InvitationListScope.SENT)).thenReturn(3L);
+        when(invitationMapper.selectVisiblePage(INVITER_ID, InvitationListScope.SENT, 1L, 1)).thenReturn(List.of(
+                new InvitationListRow(INVITATION_ID, TRIP_ID, TRIP.getTitle(), TRIP.getStartDate(), TRIP.getEndDate(),
+                        INVITER, INVITEE, InvitationStatus.REJECTED, LocalDateTime.parse("2026-12-14T14:10:00"),
+                        LocalDateTime.parse("2026-12-15T12:00:00"))
+        ));
+
+        PageResponse<InvitationItem> result = invitationService.findSentInvitations(INVITER_ID, 1, 1);
+
+        assertThat(result.items()).containsExactly(new InvitationItem(
+                INVITATION_ID, TRIP_ID, TRIP.getTitle(), TRIP.getStartDate(), TRIP.getEndDate(), INVITER, INVITEE,
+                InvitationStatus.REJECTED, OffsetDateTime.parse("2026-12-14T14:10:00+09:00"),
+                OffsetDateTime.parse("2026-12-15T12:00:00+09:00")
+        ));
+        assertThat(result.totalPages()).isEqualTo(3);
+        assertThat(result.hasNext()).isTrue();
+    }
+
+    @Test
+    void receivedPageBeyondTheEndKeepsTheCountAndHasNoNextPage() {
+        when(invitationMapper.countVisible(INVITEE_ID, InvitationListScope.RECEIVED)).thenReturn(1L);
+
+        PageResponse<InvitationItem> result = invitationService.findReceivedInvitations(INVITEE_ID, Integer.MAX_VALUE, 50);
+
+        verify(invitationMapper).countVisible(INVITEE_ID, InvitationListScope.RECEIVED);
+        verifyNoMoreInteractions(invitationMapper);
+        assertThat(result.items()).isEmpty();
+        assertThat(result.totalElements()).isEqualTo(1);
+        assertThat(result.hasNext()).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,20", "0,0", "0,51"})
+    void rejectsOutOfRangePagingBeforeQuerying(int page, int size) {
+        assertThatThrownBy(() -> invitationService.findReceivedInvitations(INVITEE_ID, page, size))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.COMMON_INVALID_INPUT));
+        verifyNoInteractions(invitationMapper);
     }
 
     private void assertSendFails(long inviteeId, ErrorCode errorCode) {

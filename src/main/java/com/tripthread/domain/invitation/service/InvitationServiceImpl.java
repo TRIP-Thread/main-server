@@ -2,7 +2,9 @@ package com.tripthread.domain.invitation.service;
 
 import com.tripthread.domain.invitation.domain.TripInvitation;
 import com.tripthread.domain.invitation.dto.response.InvitationItem;
+import com.tripthread.domain.invitation.enums.InvitationListScope;
 import com.tripthread.domain.invitation.enums.InvitationStatus;
+import com.tripthread.domain.invitation.mapper.InvitationListRow;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.service.TripService;
@@ -10,12 +12,15 @@ import com.tripthread.domain.user.dto.response.UserSummary;
 import com.tripthread.domain.user.service.UserSummaryService;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import com.tripthread.global.response.PageResponse;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -23,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class InvitationServiceImpl implements InvitationService {
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final int MAX_PAGE_SIZE = 50;
 
     private final InvitationMapper invitationMapper;
     private final TripService tripService;
@@ -63,6 +69,43 @@ public class InvitationServiceImpl implements InvitationService {
         return new InvitationItem(
                 invitation.getId(), tripId, trip.getTitle(), trip.getStartDate(), trip.getEndDate(),
                 inviter, invitee, invitation.getStatus(), requestedAt, null
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResponse<InvitationItem> findReceivedInvitations(Long userId, int page, int size) {
+        return findInvitations(userId, InvitationListScope.RECEIVED, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResponse<InvitationItem> findSentInvitations(Long userId, int page, int size) {
+        return findInvitations(userId, InvitationListScope.SENT, page, size);
+    }
+
+    private PageResponse<InvitationItem> findInvitations(Long userId, InvitationListScope scope, int page, int size) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BusinessException(ErrorCode.COMMON_INVALID_INPUT);
+        }
+
+        long totalElements = invitationMapper.countVisible(userId, scope);
+        long offset = (long) page * size;
+        if (offset >= totalElements) {
+            return PageResponse.of(List.of(), page, size, totalElements);
+        }
+
+        List<InvitationItem> items = invitationMapper.selectVisiblePage(userId, scope, offset, size).stream()
+                .map(InvitationServiceImpl::toInvitationItem)
+                .toList();
+        return PageResponse.of(items, page, size, totalElements);
+    }
+
+    private static InvitationItem toInvitationItem(InvitationListRow row) {
+        OffsetDateTime respondedAt = row.respondedAt() == null ? null : row.respondedAt().atZone(KST).toOffsetDateTime();
+        return new InvitationItem(
+                row.invitationId(), row.tripId(), row.tripTitle(), row.startDate(), row.endDate(),
+                row.inviter(), row.invitee(), row.status(), row.requestedAt().atZone(KST).toOffsetDateTime(), respondedAt
         );
     }
 }

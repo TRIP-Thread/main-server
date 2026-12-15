@@ -56,6 +56,8 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].post.tags[0]").value("여행방"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/invitations'].post.summary").value("여행방 초대 발송"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/invitations'].post.tags[0]").value("초대"))
+                .andExpect(jsonPath("$.paths['/api/v1/invitations/received'].get.summary").value("받은 초대 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/invitations/sent'].get.summary").value("보낸 초대 조회"))
                 .andExpect(jsonPath("$.paths['/api/v1/health'].get.summary").value("백엔드 서버 응답 확인"))
                 .andExpect(jsonPath("$.paths['/api/v1/health'].get.tags[0]").value("서버 상태"));
     }

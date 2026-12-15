@@ -3,6 +3,7 @@ package com.tripthread.domain.invitation.controller;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -14,6 +15,7 @@ import com.tripthread.domain.user.dto.response.UserSummary;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.CorsProperties;
 import com.tripthread.global.config.SecurityConfig;
+import com.tripthread.global.response.PageResponse;
 import com.tripthread.global.security.CustomAccessDeniedHandler;
 import com.tripthread.global.security.CustomAuthenticationEntryPoint;
 import com.tripthread.global.security.JwtAuthenticationFilter;
@@ -21,6 +23,7 @@ import com.tripthread.global.security.JwtProperties;
 import com.tripthread.global.security.JwtTokenProvider;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -97,6 +100,54 @@ class InvitationControllerTest {
                         .content("""
                                 {"inviteeUserId":%s}
                                 """.formatted(inviteeId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(invitationService);
+    }
+
+    @Test
+    void receivedInvitationsUseAuthenticatedUserAndDefaultPaging() throws Exception {
+        when(invitationService.findReceivedInvitations(7L, 0, 20)).thenReturn(PageResponse.of(List.of(), 0, 20, 0));
+
+        mockMvc.perform(get("/api/v1/invitations/received")
+                        .param("userId", "42")
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(20))
+                .andExpect(jsonPath("$.data.totalElements").value(0))
+                .andExpect(jsonPath("$.data.hasNext").value(false));
+    }
+
+    @Test
+    void sentInvitationsPassExplicitPagingToTheService() throws Exception {
+        when(invitationService.findSentInvitations(7L, 2, 5)).thenReturn(PageResponse.of(List.of(), 2, 5, 10));
+
+        mockMvc.perform(get("/api/v1/invitations/sent")
+                        .param("page", "2")
+                        .param("size", "5")
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.size").value(5))
+                .andExpect(jsonPath("$.data.totalElements").value(10));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"received", "sent"})
+    void listingInvitationsRequiresAuthentication(String list) throws Exception {
+        mockMvc.perform(get("/api/v1/invitations/{list}", list))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+        verifyNoInteractions(invitationService);
+    }
+
+    @Test
+    void rejectsNonIntegerPagingParameter() throws Exception {
+        mockMvc.perform(get("/api/v1/invitations/received")
+                        .param("size", "one")
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
         verifyNoInteractions(invitationService);

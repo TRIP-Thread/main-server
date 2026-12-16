@@ -103,13 +103,18 @@ public class AuthServiceImpl implements AuthService {
         if (exceedsBcryptLimit(request.password())) {
             throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
-        UserAuthAccount account = userService.lockAuthAccountByEmail(request.email())
+        UserAuthAccount account = userService.findAuthAccountByEmail(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS));
         if (!passwordEncoder.matches(request.password(), account.passwordHash())) {
             throw new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
         requireActive(account);
-        return issueSession(account);
+        // BCrypt 검사 후 잠금을 잡고, 그사이 비밀번호를 재설정했는지 확인한다.
+        UserAuthAccount current = userService.lockAuthAccountById(account.id())
+                .filter(locked -> account.passwordHash().equals(locked.passwordHash()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS));
+        requireActive(current);
+        return issueSession(current);
     }
 
     @Override

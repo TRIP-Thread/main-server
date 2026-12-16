@@ -141,13 +141,36 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.data.user").doesNotHaveJsonPath());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"AUTH_REFRESH_TOKEN_INVALID", "AUTH_WITHDRAWN_USER"})
+    void rejectedRefreshClearsTheCookieAndPreservesTheErrorContract(ErrorCode error) throws Exception {
+        when(authService.reissue("old-refresh")).thenThrow(new BusinessException(error));
+
+        mockMvc.perform(post(REISSUE).cookie(new Cookie("refreshToken", "old-refresh")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(error.name()))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                        containsString("refreshToken=;"), containsString("Path=/api/v1/auth"),
+                        containsString("Max-Age=0"), containsString("HttpOnly"), containsString("SameSite=Lax"))));
+    }
+
     @Test
     void reissueWithoutCookieUsesTheRefreshTokenErrorContract() throws Exception {
         when(authService.reissue(null)).thenThrow(new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
 
         mockMvc.perform(post(REISSUE))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("AUTH_REFRESH_TOKEN_INVALID"));
+                .andExpect(jsonPath("$.code").value("AUTH_REFRESH_TOKEN_INVALID"))
+                .andExpect(header().exists(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void temporaryRefreshFailurePreservesTheCookie() throws Exception {
+        when(authService.reissue("old-refresh")).thenThrow(new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR));
+
+        mockMvc.perform(post(REISSUE).cookie(new Cookie("refreshToken", "old-refresh")))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
     }
 
     @Test

@@ -36,6 +36,11 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public Optional<UserAuthAccount> findAuthAccountByEmail(String email) {
+        return userMapper.findAuthAccountByEmail(email);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UserAuthAccount> lockAuthAccountByEmail(String email) {
         return userMapper.findAuthAccountByEmailForUpdate(email);

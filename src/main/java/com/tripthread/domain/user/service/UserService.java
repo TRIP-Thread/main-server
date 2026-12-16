@@ -12,6 +12,8 @@ public interface UserService {
 
     Optional<UserEmailAccount> findEmailAccountIncludingWithdrawn(String email);
 
+    Optional<UserAuthAccount> findAuthAccountByEmail(String email);
+
     Optional<UserAuthAccount> lockAuthAccountByEmail(String email);
 
     Optional<UserAuthAccount> lockAuthAccountById(long userId);

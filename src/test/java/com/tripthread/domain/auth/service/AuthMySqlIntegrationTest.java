@@ -5,6 +5,7 @@ import static com.tripthread.domain.auth.enums.EmailVerificationPurpose.SIGNUP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.doAnswer;
 
 import com.tripthread.domain.auth.dto.AuthSession;
 import com.tripthread.domain.auth.dto.request.LoginRequest;
@@ -19,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -28,8 +30,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // Run against a disposable auth3_it_* MySQL schema initialized from db/schema.sql.
@@ -57,6 +61,9 @@ class AuthMySqlIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @MockitoSpyBean
+    private PasswordEncoder passwordEncoder;
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {
@@ -150,6 +157,40 @@ class AuthMySqlIntegrationTest {
         assertError(catchThrowable(() -> authService.resetPassword(
                 new PasswordResetRequest(login.email(), OLD_PASSWORD, OLD_PASSWORD, proof))),
                 ErrorCode.AUTH_EMAIL_NOT_VERIFIED);
+    }
+
+    @Test
+    void bcryptCheckLeavesTheAccountUnlockedAndCannotUseAnOldHashAfterReset() throws Exception {
+        LoginRequest login = registeredLogin();
+        AuthSession existing = authService.login(login);
+        long userId = existing.user().userId();
+        String proof = verifyEmail(login.email(), PASSWORD_RESET);
+        String originalHash = jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, userId);
+        var passwordCheckStarted = new CountDownLatch(1);
+        var resumeLogin = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            passwordCheckStarted.countDown();
+            assertThat(resumeLogin.await(10, TimeUnit.SECONDS)).isTrue();
+            return invocation.callRealMethod();
+        }).when(passwordEncoder).matches(OLD_PASSWORD, originalHash);
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var oldLogin = executor.submit(() -> catchThrowable(() -> authService.login(login)));
+            try {
+                assertThat(passwordCheckStarted.await(10, TimeUnit.SECONDS)).isTrue();
+                transactions.executeWithoutResult(status -> {
+                    Long lockedId = jdbc.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE NOWAIT",
+                            Long.class, userId);
+                    assertThat(lockedId).isEqualTo(userId);
+                    authService.resetPassword(new PasswordResetRequest(login.email(), NEW_PASSWORD, NEW_PASSWORD, proof));
+                });
+            } finally {
+                resumeLogin.countDown();
+            }
+            assertError(oldLogin.get(10, TimeUnit.SECONDS), ErrorCode.AUTH_INVALID_CREDENTIALS);
+        }
+        assertThat(activeRefreshTokens(userId)).isZero();
+        assertThat(authService.login(new LoginRequest(login.email(), NEW_PASSWORD)).user().userId()).isEqualTo(userId);
     }
 
     @Test

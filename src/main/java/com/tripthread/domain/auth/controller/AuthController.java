@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.tripthread.domain.auth.dto.AuthSession;
 import com.tripthread.domain.auth.dto.request.CheckEmailRequest;
 import com.tripthread.domain.auth.dto.request.CheckNicknameRequest;
 import com.tripthread.domain.auth.dto.request.LoginRequest;
@@ -24,6 +25,7 @@ import com.tripthread.domain.auth.dto.response.SignupResponse;
 import com.tripthread.domain.auth.dto.response.VerifyEmailVerificationResponse;
 import com.tripthread.domain.auth.enums.EmailVerificationPurpose;
 import com.tripthread.domain.auth.service.AuthService;
+import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.response.ApiResponse;
 import com.tripthread.global.security.AuthPrincipal;
 import com.tripthread.global.security.JwtProperties;
@@ -36,6 +38,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -107,9 +110,18 @@ public class AuthController {
     @PostMapping("/reissue")
     @SecurityRequirements
     public ResponseEntity<ApiResponse<ReissueResponse>> reissue(
-            @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken
+            @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+            HttpServletResponse servletResponse
     ) {
-        var session = authService.reissue(refreshToken);
+        AuthSession session;
+        try {
+            session = authService.reissue(refreshToken);
+        } catch (BusinessException ex) {
+            if (ex.getErrorCode().getStatus() == HttpStatus.UNAUTHORIZED) {
+                servletResponse.addHeader(HttpHeaders.SET_COOKIE, refreshCookie("", 0));
+            }
+            throw ex;
+        }
         var response = new ReissueResponse(session.accessToken(), TOKEN_TYPE, session.expiresInSeconds());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(session.refreshToken(), jwtProperties.refreshExpirationSeconds()))

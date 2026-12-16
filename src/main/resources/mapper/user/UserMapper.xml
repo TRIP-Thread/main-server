@@ -20,10 +20,18 @@
         id, email, password_hash, nickname, profile_image_url, role, deleted_at IS NOT NULL AS withdrawn
     </sql>
 
-    <select id="findAuthAccountByEmailForUpdate" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+    <sql id="authAccountByEmail">
         SELECT <include refid="authAccountColumns"/>
         FROM users
         WHERE email = #{email}
+    </sql>
+
+    <select id="findAuthAccountByEmail" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        <include refid="authAccountByEmail"/>
+    </select>
+
+    <select id="findAuthAccountByEmailForUpdate" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        <include refid="authAccountByEmail"/>
         FOR UPDATE
     </select>
 

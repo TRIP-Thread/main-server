@@ -254,8 +254,9 @@ class AuthServiceImplTest {
 
     @Test
     void returnsTheLoginUserAndPersistsOnlyTheRefreshHash() {
-        when(userService.lockAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
         when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+        when(userService.lockAuthAccountById(31L)).thenReturn(Optional.of(account(false)));
         stubSession();
 
         var session = authService.login(new LoginRequest(EMAIL, PASSWORD));
@@ -263,21 +264,47 @@ class AuthServiceImplTest {
         assertThat(session.user().role()).isEqualTo(UserRole.ADMIN);
         assertThat(session.accessToken()).isEqualTo("access");
         assertThat(session.refreshToken()).isEqualTo("new-refresh");
-        verify(refreshTokenMapper).insert(31L, "new-refresh-hash", 1209600);
+        var ordered = inOrder(userService, passwordEncoder, refreshTokenMapper);
+        ordered.verify(userService).findAuthAccountByEmail(EMAIL);
+        ordered.verify(passwordEncoder).matches(PASSWORD, "password-hash");
+        ordered.verify(userService).lockAuthAccountById(31L);
+        ordered.verify(refreshTokenMapper).insert(31L, "new-refresh-hash", 1209600);
     }
 
     @Test
-    void rejectsIncorrectCredentialsAndDoesNotIssueTokens() {
-        when(userService.lockAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+    void rejectsIncorrectCredentialsWithoutLockingTheAccount() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
 
         assertAuthError(ErrorCode.AUTH_INVALID_CREDENTIALS, () -> authService.login(new LoginRequest(EMAIL, "wrong")));
+        verify(userService, times(0)).lockAuthAccountById(31L);
         verifyNoInteractions(refreshTokenMapper);
     }
 
     @Test
     void rejectsWithdrawnAccountLogin() {
-        when(userService.lockAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(true)));
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(true)));
         when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+
+        assertAuthError(ErrorCode.AUTH_WITHDRAWN_USER, () -> authService.login(new LoginRequest(EMAIL, PASSWORD)));
+        verifyNoInteractions(refreshTokenMapper);
+    }
+
+    @Test
+    void rejectsLoginIfPasswordHashChangedBeforeLockingTheAccount() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+        when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+        when(userService.lockAuthAccountById(31L)).thenReturn(Optional.of(
+                new UserAuthAccount(31L, EMAIL, "new-hash", NICKNAME, null, UserRole.ADMIN, false)));
+
+        assertAuthError(ErrorCode.AUTH_INVALID_CREDENTIALS, () -> authService.login(new LoginRequest(EMAIL, PASSWORD)));
+        verifyNoInteractions(refreshTokenMapper);
+    }
+
+    @Test
+    void rejectsLoginIfTheAccountWasWithdrawnBeforeLocking() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+        when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+        when(userService.lockAuthAccountById(31L)).thenReturn(Optional.of(account(true)));
 
         assertAuthError(ErrorCode.AUTH_WITHDRAWN_USER, () -> authService.login(new LoginRequest(EMAIL, PASSWORD)));
         verifyNoInteractions(refreshTokenMapper);

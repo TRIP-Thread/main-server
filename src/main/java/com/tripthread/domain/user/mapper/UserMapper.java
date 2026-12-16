@@ -16,6 +16,8 @@ public interface UserMapper {
 
     Optional<UserEmailAccount> findEmailAccountIncludingWithdrawn(String email);
 
+    Optional<UserAuthAccount> findAuthAccountByEmail(String email);
+
     Optional<UserAuthAccount> findAuthAccountByEmailForUpdate(String email);
 
     Optional<UserAuthAccount> findAuthAccountByIdForUpdate(long userId);

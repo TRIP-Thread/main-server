@@ -4,11 +4,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.user.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,6 +25,12 @@ class OpenApiSecurityTest {
 
     @MockitoBean
     private UserMapper userMapper;
+
+    @MockitoBean
+    private EmailVerificationCodeMapper emailVerificationCodeMapper;
+
+    @MockitoBean
+    private JavaMailSender mailSender;
 
     @Test
     void publicHealthOperationOverridesDefaultBearerSecurity() throws Exception {
@@ -43,5 +51,15 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/check-nickname'].get.security").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/check-nickname'].get.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/check-nickname'].get.parameters[0].name").value("nickname"));
+    }
+
+    @Test
+    void publicEmailVerificationOperationsOverrideDefaultBearerSecurity() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/email-verifications'].post.security").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/email-verifications'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/email-verifications/verify'].post.security").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/email-verifications/verify'].post.security").isEmpty());
     }
 }

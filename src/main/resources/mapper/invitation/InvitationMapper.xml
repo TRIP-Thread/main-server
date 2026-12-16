@@ -83,4 +83,24 @@
         INSERT INTO trip_invitations (trip_id, inviter_user_id, invitee_user_id, status, created_at)
         VALUES (#{tripId}, #{inviterUserId}, #{inviteeUserId}, #{status}, #{createdAt})
     </insert>
+
+    <select id="findById" resultType="com.tripthread.domain.invitation.domain.TripInvitation">
+        SELECT id, trip_id, inviter_user_id, invitee_user_id, status, created_at
+        FROM trip_invitations
+        WHERE id = #{invitationId}
+    </select>
+
+    <select id="findStatusForUpdate" resultType="com.tripthread.domain.invitation.enums.InvitationStatus">
+        SELECT status
+        FROM trip_invitations
+        WHERE id = #{invitationId}
+        FOR UPDATE
+    </select>
+
+    <update id="updatePendingResponse">
+        UPDATE trip_invitations
+        SET status = #{status}, responded_at = #{respondedAt}
+        WHERE id = #{invitationId}
+          AND status = 'PENDING'
+    </update>
 </mapper>

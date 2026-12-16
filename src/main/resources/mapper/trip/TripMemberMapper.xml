@@ -7,6 +7,20 @@
         VALUES (#{tripId}, #{userId})
     </insert>
 
+    <insert id="insertOrReactivate">
+        INSERT INTO trip_members (trip_id, user_id, joined_at, joined_after_message_id)
+        VALUES (
+            #{tripId}, #{userId}, #{joinedAt},
+            (SELECT MAX(id) FROM chat_messages WHERE trip_id = #{tripId})
+        ) AS new_member
+        ON DUPLICATE KEY UPDATE
+            joined_at = IF(trip_members.left_at IS NULL, trip_members.joined_at, new_member.joined_at),
+            joined_after_message_id = IF(trip_members.left_at IS NULL,
+                                         trip_members.joined_after_message_id, new_member.joined_after_message_id),
+            last_read_message_id = IF(trip_members.left_at IS NULL, trip_members.last_read_message_id, NULL),
+            left_at = NULL
+    </insert>
+
     <select id="existsActiveMember" resultType="boolean">
         SELECT EXISTS (
             SELECT 1

@@ -182,6 +182,18 @@ class InvitationControllerTest {
                 .andExpect(jsonPath("$.code").value("INV_ALREADY_RESPONDED"));
     }
 
+    @Test
+    void rejectsResponseToDeletedTripWithSharedErrorMessage() throws Exception {
+        when(invitationService.rejectInvitation(91L, 7L))
+                .thenThrow(new BusinessException(ErrorCode.INV_TRIP_DELETED));
+
+        mockMvc.perform(post("/api/v1/invitations/{invitationId}/reject", 91)
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INV_TRIP_DELETED"))
+                .andExpect(jsonPath("$.message").value("삭제된 여행방의 초대에는 응답할 수 없습니다."));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"accept", "reject"})
     void respondingToInvitationRequiresAuthentication(String action) throws Exception {

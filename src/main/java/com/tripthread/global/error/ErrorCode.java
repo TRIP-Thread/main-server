@@ -63,7 +63,7 @@ public enum ErrorCode {
     INV_ALREADY_MEMBER(HttpStatus.CONFLICT, "이미 여행방에 참여 중인 사용자입니다."),
     INV_ALREADY_PENDING(HttpStatus.CONFLICT, "이미 초대가 대기 중인 사용자입니다."),
     INV_ALREADY_RESPONDED(HttpStatus.CONFLICT, "이미 처리된 초대입니다."),
-    INV_TRIP_DELETED(HttpStatus.CONFLICT, "삭제된 여행방의 초대는 수락할 수 없습니다."),
+    INV_TRIP_DELETED(HttpStatus.CONFLICT, "삭제된 여행방의 초대에는 응답할 수 없습니다."),
 
     // CHAT & PLAN
     CHAT_MESSAGE_EMPTY(HttpStatus.BAD_REQUEST, "메시지 내용을 입력해 주세요."),

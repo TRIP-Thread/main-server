@@ -23,6 +23,8 @@ spring:
           model: gpt-4o-mini
 
 app:
+  mail:
+    from: your-email@gmail.com
   jwt:
     # 운영·팀 공용 로컬 테스트 시 최소 32바이트 이상의 무작위 문자열 사용
     secret: replace-with-your-own-32-byte-minimum-secret-key-value

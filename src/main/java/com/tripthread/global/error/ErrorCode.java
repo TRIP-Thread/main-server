@@ -28,6 +28,7 @@ public enum ErrorCode {
     AUTH_EMAIL_COOLDOWN(HttpStatus.TOO_MANY_REQUESTS, "인증 코드는 60초 후에 다시 요청할 수 있습니다."),
     AUTH_EMAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "인증 이메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요."),
     AUTH_EMAIL_CODE_INVALID(HttpStatus.BAD_REQUEST, "인증 코드가 일치하지 않습니다."),
+    AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "인증 코드를 5회 잘못 입력했습니다. 새 코드를 요청해 주세요."),
     AUTH_EMAIL_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증 코드 유효시간(5분)이 만료되었습니다."),
     AUTH_EMAIL_CODE_ALREADY_USED(HttpStatus.BAD_REQUEST, "이미 사용된 인증 코드입니다."),
     AUTH_EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "이메일 인증을 먼저 완료해 주세요."),

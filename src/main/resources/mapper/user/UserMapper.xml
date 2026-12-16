@@ -10,4 +10,10 @@
         SELECT EXISTS (SELECT 1 FROM users WHERE nickname = #{nickname})
     </select>
 
+    <select id="findEmailAccountIncludingWithdrawn" resultType="com.tripthread.domain.user.dto.UserEmailAccount">
+        SELECT email, deleted_at IS NOT NULL AS withdrawn
+        FROM users
+        WHERE email = #{email}
+    </select>
+
 </mapper>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.user.mapper.UserSummaryMapper">
+
+    <resultMap id="userSummary" type="com.tripthread.domain.user.dto.response.UserSummary">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="profile_image_url" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findActiveById" resultMap="userSummary">
+        SELECT id, nickname, profile_image_url
+        FROM users
+        WHERE id = #{userId}
+          AND deleted_at IS NULL
+    </select>
+</mapper>

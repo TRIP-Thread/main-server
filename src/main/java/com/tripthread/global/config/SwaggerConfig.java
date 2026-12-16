@@ -17,7 +17,7 @@ public class SwaggerConfig {
     public OpenAPI tripThreadOpenAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("TRIP Thread API")
+                        .title("TRIP Thread 백엔드 API")
                         .description("TRIP Thread 백엔드 REST API 명세 (P0 MVP)")
                         .version("v1.0"))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME_NAME))

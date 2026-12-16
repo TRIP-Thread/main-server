@@ -16,4 +16,33 @@
         WHERE email = #{email}
     </select>
 
+    <sql id="authAccountColumns">
+        id, email, password_hash, nickname, profile_image_url, role, deleted_at IS NOT NULL AS withdrawn
+    </sql>
+
+    <select id="findAuthAccountByEmailForUpdate" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        SELECT <include refid="authAccountColumns"/>
+        FROM users
+        WHERE email = #{email}
+        FOR UPDATE
+    </select>
+
+    <select id="findAuthAccountByIdForUpdate" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        SELECT <include refid="authAccountColumns"/>
+        FROM users
+        WHERE id = #{userId}
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO users (email, password_hash, nickname)
+        VALUES (#{email}, #{passwordHash}, #{nickname})
+    </insert>
+
+    <update id="updatePassword">
+        UPDATE users
+        SET password_hash = #{passwordHash}
+        WHERE id = #{userId} AND deleted_at IS NULL
+    </update>
+
 </mapper>

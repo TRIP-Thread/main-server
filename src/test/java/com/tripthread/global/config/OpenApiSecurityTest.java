@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
+import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
@@ -23,7 +24,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @MockitoBean(types = {
-        EmailVerificationCodeMapper.class, InvitationMapper.class, TripMapper.class, TripMemberMapper.class,
+        EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
+        TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserSummaryMapper.class, JavaMailSender.class
 })
 class OpenApiSecurityTest {
@@ -93,5 +95,18 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/email-verifications'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/email-verifications/verify'].post.security").isArray())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/email-verifications/verify'].post.security").isEmpty());
+    }
+
+    @Test
+    void authOperationsPublishThePublicEndpointsAndInheritBearerForLogout() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/signup'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/reissue'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/password-reset'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.components.schemas.SignupRequest.properties.verificationToken.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.PasswordResetRequest.properties.verificationToken.type").value("string"));
     }
 }

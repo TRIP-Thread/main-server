@@ -80,7 +80,7 @@ class EmailVerificationCodeStoreTest {
         stubLatest(new EmailVerificationCode(3, HASH, NOW, null, null, NOW.minusMinutes(5), 4));
         when(mapper.currentTime()).thenReturn(NOW);
 
-        assertThat(store.verify(EMAIL, PURPOSE, HASH)).isEmpty();
+        assertThat(store.verify(EMAIL, PURPOSE, HASH).verificationId()).isEqualTo(3);
 
         verify(mapper).markVerified(3, NOW);
         verify(mapper, never()).incrementFailedAttempts(3);
@@ -128,8 +128,8 @@ class EmailVerificationCodeStoreTest {
         var locked = new EmailVerificationCode(3, HASH, NOW.plusMinutes(5), null, null, NOW, 5);
         when(mapper.findLatestForUpdate(EMAIL, purpose)).thenReturn(Optional.of(locked));
 
-        assertThat(store.verify(EMAIL, purpose, HASH)).contains(ErrorCode.AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED);
-        assertThat(store.verify(EMAIL, purpose, OTHER_HASH)).contains(ErrorCode.AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED);
+        assertThat(store.verify(EMAIL, purpose, HASH).error()).isEqualTo(ErrorCode.AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED);
+        assertThat(store.verify(EMAIL, purpose, OTHER_HASH).error()).isEqualTo(ErrorCode.AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED);
         verify(mapper, never()).incrementFailedAttempts(3);
         verify(mapper, never()).markVerified(3, NOW);
     }
@@ -187,9 +187,51 @@ class EmailVerificationCodeStoreTest {
                 NOW.minusSeconds(30), null, NOW.minusMinutes(1), 1));
         when(mapper.currentTime()).thenReturn(NOW);
 
-        assertThat(store.verify(EMAIL, PURPOSE, HASH)).isEmpty();
+        assertThat(store.verify(EMAIL, PURPOSE, HASH).verificationId()).isEqualTo(3);
 
         verify(mapper, never()).markVerified(3, NOW);
+    }
+
+    @Test
+    void consumesSignupAfterCodeExpiryEvenIfVerificationAttemptsWereLaterBlocked() {
+        stubLatest(new EmailVerificationCode(3, HASH, NOW.minusDays(1),
+                NOW.minusDays(1).minusMinutes(1), null, NOW.minusDays(1).minusMinutes(5), 5));
+        when(mapper.currentTime()).thenReturn(NOW);
+        when(mapper.markUsed(3, EMAIL, NOW)).thenReturn(1);
+
+        store.consume(EMAIL, PURPOSE, 3);
+
+        verify(mapper).markUsed(3, EMAIL, NOW);
+    }
+
+    @Test
+    void cannotConsumeAReplacedProofOrAUsedVerification() {
+        stubLatest(new EmailVerificationCode(3, HASH, NOW.plusMinutes(1), NOW.minusMinutes(1),
+                null, NOW.minusMinutes(4), 0));
+        assertCannotConsume(PURPOSE, 2);
+
+        stubLatest(new EmailVerificationCode(3, HASH, NOW.plusMinutes(1), NOW.minusMinutes(1),
+                NOW, NOW.minusMinutes(4), 0));
+        assertCannotConsume(PURPOSE, 3);
+        verify(mapper, never()).markUsed(3, EMAIL, NOW);
+    }
+
+    @Test
+    void rejectsResetAtFiveMinutesAfterFirstVerification() {
+        var purpose = EmailVerificationPurpose.PASSWORD_RESET;
+        var code = new EmailVerificationCode(3, HASH, NOW.minusMinutes(1),
+                NOW.minusMinutes(5), null, NOW.minusMinutes(6), 0);
+        when(mapper.findLatestForUpdate(EMAIL, purpose)).thenReturn(Optional.of(code));
+        when(mapper.currentTime()).thenReturn(NOW);
+
+        assertCannotConsume(purpose, 3);
+        verify(mapper, never()).markUsed(3, EMAIL, NOW);
+    }
+
+    private void assertCannotConsume(EmailVerificationPurpose purpose, long id) {
+        assertThatThrownBy(() -> store.consume(EMAIL, purpose, id))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.AUTH_EMAIL_NOT_VERIFIED));
     }
 
     private void stubLatest(EmailVerificationCode code) {
@@ -197,6 +239,6 @@ class EmailVerificationCodeStoreTest {
     }
 
     private void assertVerifyError(String hash, ErrorCode error) {
-        assertThat(store.verify(EMAIL, PURPOSE, hash)).contains(error);
+        assertThat(store.verify(EMAIL, PURPOSE, hash).error()).isEqualTo(error);
     }
 }

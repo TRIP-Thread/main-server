@@ -1,16 +1,28 @@
 package com.tripthread.domain.auth.controller;
 
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.auth.dto.AuthSession;
+import com.tripthread.domain.auth.dto.request.LoginRequest;
+import com.tripthread.domain.auth.dto.request.PasswordResetRequest;
+import com.tripthread.domain.auth.dto.request.SignupRequest;
+import com.tripthread.domain.auth.dto.response.LoginResponse;
 import com.tripthread.domain.auth.dto.response.SendEmailVerificationResponse;
+import com.tripthread.domain.auth.dto.response.SignupResponse;
 import com.tripthread.domain.auth.dto.response.VerifyEmailVerificationResponse;
 import com.tripthread.domain.auth.enums.EmailVerificationPurpose;
 import com.tripthread.domain.auth.service.AuthService;
+import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.SecurityConfig;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
@@ -18,6 +30,7 @@ import com.tripthread.global.security.CustomAccessDeniedHandler;
 import com.tripthread.global.security.CustomAuthenticationEntryPoint;
 import com.tripthread.global.security.JwtAuthenticationFilter;
 import com.tripthread.global.security.JwtTokenProvider;
+import jakarta.servlet.http.Cookie;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -49,7 +63,14 @@ class AuthControllerTest {
     private static final String CHECK_NICKNAME = "/api/v1/auth/check-nickname";
     private static final String EMAIL_VERIFICATIONS = "/api/v1/auth/email-verifications";
     private static final String VERIFY_EMAIL = EMAIL_VERIFICATIONS + "/verify";
+    private static final String SIGNUP = "/api/v1/auth/signup";
+    private static final String LOGIN = "/api/v1/auth/login";
+    private static final String REISSUE = "/api/v1/auth/reissue";
+    private static final String LOGOUT = "/api/v1/auth/logout";
+    private static final String RESET = "/api/v1/auth/password-reset";
     private static final String EMAIL = "traveler@example.com";
+    private static final String PASSWORD = "valid password";
+    private static final String PROOF = "verification-proof";
     private static final String EMAIL_AT_LIMIT = "a".repeat(64) + "@"
             + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(58) + ".com";
     private static final String NICKNAME_AT_LIMIT = "제주 ".repeat(16) + "여행";
@@ -57,8 +78,127 @@ class AuthControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
     @MockitoBean
     private AuthService authService;
+
+    @Test
+    void permitsAnonymousSignupAndReturnsCreatedUser() throws Exception {
+        when(authService.signup(new SignupRequest(EMAIL, PASSWORD, PASSWORD, "제주 러버", PROOF)))
+                .thenReturn(new SignupResponse(31, EMAIL, "제주 러버", UserRole.USER));
+
+        mockMvc.perform(post(SIGNUP).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"traveler@example.com","password":"valid password","passwordConfirm":"valid password",
+                 "nickname":"제주 러버","verificationToken":"verification-proof"}
+                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.userId").value(31))
+                .andExpect(jsonPath("$.data.role").value("USER"));
+    }
+
+    @Test
+    void rejectsSignupWithoutVerificationProof() throws Exception {
+        mockMvc.perform(post(SIGNUP).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"traveler@example.com","password":"valid password","passwordConfirm":"valid password",
+                 "nickname":"제주러버"}
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.errors[0].field").value("verificationToken"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void issuesLoginRefreshTokenOnlyInConfiguredCookie() throws Exception {
+        when(authService.login(new LoginRequest(EMAIL, PASSWORD))).thenReturn(session());
+
+        mockMvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"traveler@example.com","password":"valid password"}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                        containsString("refreshToken=new-refresh"), containsString("HttpOnly"),
+                        containsString("Path=/api/v1/auth"), containsString("SameSite=Lax"),
+                        containsString("Max-Age=1209600"))))
+                .andExpect(jsonPath("$.data.accessToken").value("access"))
+                .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.data.expiresInSeconds").value(1800))
+                .andExpect(jsonPath("$.data.user.email").value(EMAIL))
+                .andExpect(jsonPath("$.data.refreshToken").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void reissuesFromCookieAndReturnsOnlyTheAccessTokenInTheBody() throws Exception {
+        when(authService.reissue("old-refresh")).thenReturn(session());
+
+        mockMvc.perform(post(REISSUE).cookie(new Cookie("refreshToken", "old-refresh")))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refreshToken=new-refresh")))
+                .andExpect(jsonPath("$.data.accessToken").value("access"))
+                .andExpect(jsonPath("$.data.refreshToken").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.user").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void reissueWithoutCookieUsesTheRefreshTokenErrorContract() throws Exception {
+        when(authService.reissue(null)).thenThrow(new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+
+        mockMvc.perform(post(REISSUE))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_REFRESH_TOKEN_INVALID"));
+    }
+
+    @Test
+    void rejectsAnonymousLogoutEvenWithARefreshCookie() throws Exception {
+        mockMvc.perform(post(LOGOUT).cookie(new Cookie("refreshToken", "old-refresh")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void logoutUsesTheAuthenticatedUserAndClearsCookie() throws Exception {
+        String accessToken = jwtTokenProvider.createAccessToken(31L, EMAIL, UserRole.USER);
+        mockMvc.perform(post(LOGOUT).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .cookie(new Cookie("refreshToken", "old-refresh")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value((Object) null))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                        containsString("refreshToken="), containsString("Path=/api/v1/auth"),
+                        containsString("Max-Age=0"), containsString("HttpOnly"))));
+        verify(authService).logout(31L, "old-refresh");
+    }
+
+    @Test
+    void permitsAnonymousPasswordResetAndPassesVerificationProof() throws Exception {
+        mockMvc.perform(post(RESET).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"traveler@example.com","newPassword":"valid password","newPasswordConfirm":"valid password",
+                 "verificationToken":"verification-proof"}
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value((Object) null));
+        verify(authService).resetPassword(new PasswordResetRequest(EMAIL, PASSWORD, PASSWORD, PROOF));
+    }
+
+    @Test
+    void returnsTheExistingErrorCodeForAnInvalidPasswordResetProof() throws Exception {
+        doThrow(new BusinessException(ErrorCode.AUTH_EMAIL_NOT_VERIFIED))
+                .when(authService).resetPassword(new PasswordResetRequest(EMAIL, PASSWORD, PASSWORD, PROOF));
+
+        mockMvc.perform(post(RESET).contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"traveler@example.com","newPassword":"valid password","newPasswordConfirm":"valid password",
+                 "verificationToken":"verification-proof"}
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("AUTH_EMAIL_NOT_VERIFIED"));
+    }
+
+    private AuthSession session() {
+        return new AuthSession("access", "new-refresh", 1800,
+                new LoginResponse.User(31, EMAIL, "제주 러버", null, UserRole.USER));
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -141,7 +281,7 @@ class AuthControllerTest {
     @EnumSource(EmailVerificationPurpose.class)
     void anonymouslyVerifiesACodeWithALeadingZero(EmailVerificationPurpose purpose) throws Exception {
         when(authService.verifyEmailVerification(EMAIL, purpose, "012345"))
-                .thenReturn(new VerifyEmailVerificationResponse(EMAIL, purpose, true));
+                .thenReturn(new VerifyEmailVerificationResponse(EMAIL, purpose, true, "verification-proof"));
 
         mockMvc.perform(post(VERIFY_EMAIL).contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -151,7 +291,8 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.email").value(EMAIL))
                 .andExpect(jsonPath("$.data.purpose").value(purpose.name()))
-                .andExpect(jsonPath("$.data.verified").value(true));
+                .andExpect(jsonPath("$.data.verified").value(true))
+                .andExpect(jsonPath("$.data.verificationToken").value("verification-proof"));
     }
 
     @ParameterizedTest

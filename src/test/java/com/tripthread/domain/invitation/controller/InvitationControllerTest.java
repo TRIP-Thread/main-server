@@ -9,12 +9,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.tripthread.domain.invitation.dto.response.InvitationItem;
+import com.tripthread.domain.invitation.dto.response.InvitationResponse;
 import com.tripthread.domain.invitation.enums.InvitationStatus;
 import com.tripthread.domain.invitation.service.InvitationService;
 import com.tripthread.domain.user.dto.response.UserSummary;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.CorsProperties;
 import com.tripthread.global.config.SecurityConfig;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import com.tripthread.global.response.PageResponse;
 import com.tripthread.global.security.CustomAccessDeniedHandler;
 import com.tripthread.global.security.CustomAuthenticationEntryPoint;
@@ -150,6 +153,41 @@ class InvitationControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, authorization()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(invitationService);
+    }
+
+    @Test
+    void acceptsInvitationWithoutRequestBody() throws Exception {
+        when(invitationService.acceptInvitation(91L, 7L)).thenReturn(new InvitationResponse(
+                91L, 17L, InvitationStatus.ACCEPTED, OffsetDateTime.parse("2026-12-14T14:10:00+09:00")
+        ));
+
+        mockMvc.perform(post("/api/v1/invitations/{invitationId}/accept", 91)
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.invitationId").value(91))
+                .andExpect(jsonPath("$.data.tripId").value(17))
+                .andExpect(jsonPath("$.data.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.data.respondedAt").value("2026-12-14T14:10:00+09:00"));
+    }
+
+    @Test
+    void mapsRepeatedRejectToConflict() throws Exception {
+        when(invitationService.rejectInvitation(91L, 7L))
+                .thenThrow(new BusinessException(ErrorCode.INV_ALREADY_RESPONDED));
+
+        mockMvc.perform(post("/api/v1/invitations/{invitationId}/reject", 91)
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INV_ALREADY_RESPONDED"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"accept", "reject"})
+    void respondingToInvitationRequiresAuthentication(String action) throws Exception {
+        mockMvc.perform(post("/api/v1/invitations/{invitationId}/{action}", 91, action))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
         verifyNoInteractions(invitationService);
     }
 

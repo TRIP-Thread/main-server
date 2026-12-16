@@ -2,6 +2,7 @@ package com.tripthread.domain.invitation.service;
 
 import com.tripthread.domain.invitation.domain.TripInvitation;
 import com.tripthread.domain.invitation.dto.response.InvitationItem;
+import com.tripthread.domain.invitation.dto.response.InvitationResponse;
 import com.tripthread.domain.invitation.enums.InvitationListScope;
 import com.tripthread.domain.invitation.enums.InvitationStatus;
 import com.tripthread.domain.invitation.mapper.InvitationListRow;
@@ -82,6 +83,64 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<InvitationItem> findSentInvitations(Long userId, int page, int size) {
         return findInvitations(userId, InvitationListScope.SENT, page, size);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public InvitationResponse acceptInvitation(Long invitationId, Long userId) {
+        return respondToInvitation(invitationId, userId, InvitationStatus.ACCEPTED);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public InvitationResponse rejectInvitation(Long invitationId, Long userId) {
+        return respondToInvitation(invitationId, userId, InvitationStatus.REJECTED);
+    }
+
+    private InvitationResponse respondToInvitation(Long invitationId, Long userId, InvitationStatus responseStatus) {
+        TripInvitation invitation = invitationMapper.findById(invitationId);
+        if (invitation == null) {
+            throw new BusinessException(ErrorCode.INV_NOT_FOUND);
+        }
+        if (!userId.equals(invitation.getInviteeUserId())) {
+            throw new BusinessException(ErrorCode.INV_FORBIDDEN);
+        }
+
+        Long tripId = invitation.getTripId();
+        // The initial read identifies the room. Read the current status after taking the room lock.
+        boolean activeTrip = tripService.lockActiveTrip(tripId);
+        InvitationStatus currentStatus = invitationMapper.findStatusForUpdate(invitationId);
+        if (currentStatus == null) {
+            throw new BusinessException(ErrorCode.INV_NOT_FOUND);
+        }
+        if (currentStatus != InvitationStatus.PENDING) {
+            throw new BusinessException(ErrorCode.INV_ALREADY_RESPONDED);
+        }
+        if (!activeTrip) {
+            throw new BusinessException(ErrorCode.INV_TRIP_DELETED);
+        }
+        requireActiveInvitee(userId);
+
+        OffsetDateTime now = OffsetDateTime.now(KST);
+        OffsetDateTime respondedAt = now.truncatedTo(ChronoUnit.SECONDS);
+        if (invitationMapper.updatePendingResponse(invitationId, responseStatus, respondedAt.toLocalDateTime()) == 0) {
+            throw new BusinessException(ErrorCode.INV_ALREADY_RESPONDED);
+        }
+        if (responseStatus == InvitationStatus.ACCEPTED) {
+            tripService.activateInvitedMember(tripId, userId, now.truncatedTo(ChronoUnit.MILLIS).toLocalDateTime());
+        }
+        return new InvitationResponse(invitationId, tripId, responseStatus, respondedAt);
+    }
+
+    private void requireActiveInvitee(Long userId) {
+        try {
+            userSummaryService.getActiveSummary(userId);
+        } catch (BusinessException exception) {
+            if (exception.getErrorCode() == ErrorCode.USER_NOT_FOUND) {
+                throw new BusinessException(ErrorCode.AUTH_WITHDRAWN_USER);
+            }
+            throw exception;
+        }
     }
 
     private PageResponse<InvitationItem> findInvitations(Long userId, InvitationListScope scope, int page, int size) {

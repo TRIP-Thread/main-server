@@ -7,6 +7,7 @@ import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -47,6 +48,18 @@ public class TripServiceImpl implements TripService {
     @Transactional(propagation = Propagation.MANDATORY)
     public Trip requireActiveMemberForUpdate(Long tripId, Long userId) {
         return checkMembership(tripMapper.findActiveByIdForUpdate(tripId), userId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockActiveTrip(Long tripId) {
+        return tripMapper.findActiveByIdForUpdate(tripId) != null;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void activateInvitedMember(Long tripId, Long userId, LocalDateTime joinedAt) {
+        tripMemberMapper.insertOrReactivate(tripId, userId, joinedAt);
     }
 
     @Override

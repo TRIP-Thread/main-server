@@ -2,6 +2,7 @@ package com.tripthread.domain.invitation.controller;
 
 import com.tripthread.domain.invitation.dto.request.CreateInvitationRequest;
 import com.tripthread.domain.invitation.dto.response.InvitationItem;
+import com.tripthread.domain.invitation.dto.response.InvitationResponse;
 import com.tripthread.domain.invitation.service.InvitationService;
 import com.tripthread.global.response.ApiResponse;
 import com.tripthread.global.response.PageResponse;
@@ -61,5 +62,23 @@ public class InvitationController {
             @RequestParam(name = "size", defaultValue = "20") int size
     ) {
         return ApiResponse.ok(invitationService.findSentInvitations(principal.userId(), page, size));
+    }
+
+    @PostMapping("/invitations/{invitationId}/accept")
+    @Operation(summary = "여행방 초대 수락", description = "초대받은 회원이 대기 중인 초대를 수락하고 여행방에 참여합니다.")
+    public ApiResponse<InvitationResponse> acceptInvitation(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long invitationId
+    ) {
+        return ApiResponse.ok(invitationService.acceptInvitation(invitationId, principal.userId()));
+    }
+
+    @PostMapping("/invitations/{invitationId}/reject")
+    @Operation(summary = "여행방 초대 거절", description = "초대받은 회원이 대기 중인 초대를 거절합니다.")
+    public ApiResponse<InvitationResponse> rejectInvitation(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long invitationId
+    ) {
+        return ApiResponse.ok(invitationService.rejectInvitation(invitationId, principal.userId()));
     }
 }

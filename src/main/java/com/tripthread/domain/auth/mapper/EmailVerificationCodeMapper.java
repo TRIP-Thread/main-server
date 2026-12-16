@@ -25,5 +25,7 @@ public interface EmailVerificationCodeMapper {
             @Param("expiresAt") LocalDateTime expiresAt
     );
 
+    int incrementFailedAttempts(@Param("id") long id);
+
     void markVerified(@Param("id") long id, @Param("verifiedAt") LocalDateTime verifiedAt);
 }

@@ -146,6 +146,7 @@ class AuthServiceImplTest {
     @ParameterizedTest
     @EnumSource(EmailVerificationPurpose.class)
     void verifiesTheHashWithTheRequestedPurpose(EmailVerificationPurpose purpose) throws Exception {
+        when(codeStore.verify(EMAIL, purpose, hash("012345"))).thenReturn(Optional.empty());
         var response = authService.verifyEmailVerification(EMAIL, purpose, "012345");
 
         verify(codeStore).verify(EMAIL, purpose, hash("012345"));
@@ -153,6 +154,31 @@ class AuthServiceImplTest {
         assertThat(response.email()).isEqualTo(EMAIL);
         assertThat(response.purpose()).isEqualTo(purpose);
         assertThat(response.verified()).isTrue();
+    }
+
+    @Test
+    void reportsReservationFailureAfterThreeAttemptsAndKeepsTheCause() {
+        var purpose = EmailVerificationPurpose.SIGNUP;
+        var cause = new PessimisticLockingFailureException("concurrent insert");
+        doThrow(cause).when(codeStore).reserve(eq(EMAIL), eq(purpose), anyString());
+
+        assertThatThrownBy(() -> authService.sendEmailVerification(EMAIL, purpose))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.COMMON_INTERNAL_ERROR);
+                    assertThat(ex.getCause()).isSameAs(cause);
+                });
+        verify(codeStore, times(3)).reserve(eq(EMAIL), eq(purpose), anyString());
+        verifyNoInteractions(mailSender);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"AUTH_EMAIL_CODE_INVALID", "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"})
+    void propagatesTheCommittedVerificationOutcome(ErrorCode error) throws Exception {
+        var purpose = EmailVerificationPurpose.PASSWORD_RESET;
+        when(codeStore.verify(EMAIL, purpose, hash("012345"))).thenReturn(Optional.of(error));
+
+        assertThatThrownBy(() -> authService.verifyEmailVerification(EMAIL, purpose, "012345"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getErrorCode()).isEqualTo(error));
     }
 
     private void assertSendError(EmailVerificationPurpose purpose, ErrorCode error) {

@@ -8,6 +8,7 @@ public record EmailVerificationCode(
         LocalDateTime expiresAt,
         LocalDateTime verifiedAt,
         LocalDateTime usedAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        int failedAttempts
 ) {
 }

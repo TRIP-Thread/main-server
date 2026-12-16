@@ -3,7 +3,7 @@
 <mapper namespace="com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper">
 
     <select id="findLatestForUpdate" resultType="com.tripthread.domain.auth.domain.EmailVerificationCode">
-        SELECT id, code_hash, expires_at, verified_at, used_at, created_at
+        SELECT id, code_hash, expires_at, verified_at, used_at, created_at, failed_attempts
         FROM email_verification_codes
         WHERE email = #{email} AND purpose = #{purpose}
         ORDER BY created_at DESC, id DESC
@@ -19,6 +19,12 @@
         INSERT INTO email_verification_codes (email, purpose, code_hash, created_at, expires_at)
         VALUES (#{email}, #{purpose}, #{codeHash}, #{createdAt}, #{expiresAt})
     </insert>
+
+    <update id="incrementFailedAttempts">
+        UPDATE email_verification_codes
+        SET failed_attempts = failed_attempts + 1
+        WHERE id = #{id} AND used_at IS NULL
+    </update>
 
     <update id="markVerified">
         UPDATE email_verification_codes

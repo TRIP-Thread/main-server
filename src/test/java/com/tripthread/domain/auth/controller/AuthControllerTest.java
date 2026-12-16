@@ -214,10 +214,13 @@ class AuthControllerTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ErrorCode.class, names = {
-            "AUTH_EMAIL_CODE_ALREADY_USED", "AUTH_EMAIL_CODE_EXPIRED", "AUTH_EMAIL_CODE_INVALID"
+    @CsvSource({
+            "AUTH_EMAIL_CODE_ALREADY_USED,400",
+            "AUTH_EMAIL_CODE_EXPIRED,400",
+            "AUTH_EMAIL_CODE_INVALID,400",
+            "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED,429"
     })
-    void mapsVerificationErrors(ErrorCode error) throws Exception {
+    void mapsVerificationErrors(ErrorCode error, int httpStatus) throws Exception {
         when(authService.verifyEmailVerification(EMAIL, EmailVerificationPurpose.SIGNUP, "012345"))
                 .thenThrow(new BusinessException(error));
 
@@ -225,7 +228,7 @@ class AuthControllerTest {
                         .content("""
                                 {"email":"%s","purpose":"SIGNUP","code":"012345"}
                                 """.formatted(EMAIL)))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().is(httpStatus))
                 .andExpect(jsonPath("$.code").value(error.name()));
     }
 

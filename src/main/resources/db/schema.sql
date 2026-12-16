@@ -1,7 +1,8 @@
 -- ============================================================================
 -- TRIP Thread MySQL 8.x Schema DDL
 -- Source of Truth: TRIP-Thread/docs의 database/schema.dbml (v1.2, 7개 도메인 · 19개 테이블)
--- ERD revision: https://github.com/TRIP-Thread/docs/blob/a7a7ff0eb495c98b570b109a380b95980ef755b0/database/schema.dbml
+-- ERD baseline: https://github.com/TRIP-Thread/docs/blob/a7a7ff0eb495c98b570b109a380b95980ef755b0/database/schema.dbml
+-- 기존 DB의 이메일 인증 실패 횟수 컬럼 추가 방법은 docs/database/decisions.md ERD-17 참조
 -- Database: trip_thread (utf8mb4 / utf8mb4_0900_ai_ci / InnoDB)
 -- ============================================================================
 
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS email_verification_codes (
     email       VARCHAR(255) NOT NULL,
     code_hash   CHAR(64)     NOT NULL,
     purpose     ENUM('SIGNUP', 'PASSWORD_RESET') NOT NULL,
+    failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
     expires_at  DATETIME     NOT NULL,
     verified_at DATETIME     NULL,
     used_at     DATETIME     NULL,

@@ -2,6 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.tripthread.domain.trip.mapper.TripMemberMapper">
 
+    <resultMap id="tripMemberRow" type="com.tripthread.domain.trip.mapper.TripMemberRow">
+        <constructor>
+            <idArg column="user_id" javaType="java.lang.Long"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="profile_image_url" javaType="java.lang.String"/>
+            <arg column="joined_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
     <insert id="insert">
         INSERT INTO trip_members (trip_id, user_id)
         VALUES (#{tripId}, #{userId})
@@ -29,6 +38,16 @@
               AND user_id = #{userId}
               AND left_at IS NULL
         )
+    </select>
+
+    <select id="selectActiveMembers" resultMap="tripMemberRow">
+        SELECT m.user_id, u.nickname, u.profile_image_url, m.joined_at
+        FROM trip_members m
+        JOIN users u ON u.id = m.user_id
+        WHERE m.trip_id = #{tripId}
+          AND m.left_at IS NULL
+          AND u.deleted_at IS NULL
+        ORDER BY m.joined_at, m.user_id
     </select>
 
     <update id="markLeft">

@@ -3,6 +3,7 @@ package com.tripthread.domain.invitation.service;
 import com.tripthread.domain.invitation.domain.TripInvitation;
 import com.tripthread.domain.invitation.dto.response.InvitationItem;
 import com.tripthread.domain.invitation.dto.response.InvitationResponse;
+import com.tripthread.domain.invitation.dto.response.PendingInvitationItem;
 import com.tripthread.domain.invitation.enums.InvitationListScope;
 import com.tripthread.domain.invitation.enums.InvitationStatus;
 import com.tripthread.domain.invitation.mapper.InvitationListRow;
@@ -83,6 +84,17 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<InvitationItem> findSentInvitations(Long userId, int page, int size) {
         return findInvitations(userId, InvitationListScope.SENT, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PendingInvitationItem> findPendingInvitationsByTrip(Long tripId) {
+        return invitationMapper.selectPendingByTripId(tripId).stream()
+                .map(row -> new PendingInvitationItem(
+                        row.invitationId(), row.invitee(), row.inviter(), row.status(),
+                        row.requestedAt().atZone(KST).toOffsetDateTime()
+                ))
+                .toList();
     }
 
     @Override

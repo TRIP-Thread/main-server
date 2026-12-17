@@ -33,4 +33,6 @@ public interface InvitationMapper {
             @Param("offset") long offset,
             @Param("size") int size
     );
+
+    List<PendingInvitationRow> selectPendingByTripId(Long tripId);
 }

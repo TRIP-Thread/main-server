@@ -46,6 +46,7 @@
         JOIN users u ON u.id = m.user_id
         WHERE m.trip_id = #{tripId}
           AND m.left_at IS NULL
+          AND u.deleted_at IS NULL
         ORDER BY m.joined_at, m.user_id
     </select>
 

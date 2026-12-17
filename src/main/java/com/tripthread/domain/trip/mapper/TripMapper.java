@@ -11,4 +11,6 @@ public interface TripMapper {
     Trip findActiveById(Long tripId);
 
     Trip findActiveByIdForUpdate(Long tripId);
+
+    void softDelete(Long tripId);
 }

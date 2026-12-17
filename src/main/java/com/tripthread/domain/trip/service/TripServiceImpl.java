@@ -8,8 +8,11 @@ import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +23,7 @@ public class TripServiceImpl implements TripService {
 
     private final TripMapper tripMapper;
     private final TripMemberMapper tripMemberMapper;
+    private final TripDepartureCoordinator departureCoordinator;
 
     @Override
     @Transactional
@@ -40,6 +44,30 @@ public class TripServiceImpl implements TripService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void leaveTrip(Long tripId, Long userId) {
+        departureCoordinator.executeDeparture(tripId, userId, () -> {
+            requireActiveMemberForUpdate(tripId, userId);
+            if (!markMemberLeft(tripId, userId)) {
+                throw new BusinessException(ErrorCode.TRIP_FORBIDDEN);
+            }
+        });
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void leaveAllTripsOnWithdraw(Long userId) {
+        List<Long> tripIds = tripMemberMapper.findActiveTripIdsByUser(userId);
+        // Register every departure before taking any trip row locks.
+        tripIds.forEach(tripId -> departureCoordinator.registerDepartureInCurrentTransaction(tripId, userId));
+        for (Long tripId : tripIds) {
+            if (lockActiveTrip(tripId)) {
+                markMemberLeft(tripId, userId);
+            }
+        }
+    }
+
+    @Override
     public Trip requireActiveMember(Long tripId, Long userId) {
         return checkMembership(tripMapper.findActiveById(tripId), userId);
     }
@@ -57,6 +85,18 @@ public class TripServiceImpl implements TripService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public <T> T executeInvitationAcceptance(Supplier<T> action) {
+        return departureCoordinator.executeAcceptance(action);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmInvitationAcceptance(Long tripId) {
+        departureCoordinator.confirmAcceptance(tripId, () -> tripMemberMapper.findSoleActiveMemberId(tripId));
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void activateInvitedMember(Long tripId, Long userId, LocalDateTime joinedAt) {
         tripMemberMapper.insertOrReactivate(tripId, userId, joinedAt);
@@ -65,6 +105,17 @@ public class TripServiceImpl implements TripService {
     @Override
     public boolean isActiveMember(Long tripId, Long userId) {
         return tripMemberMapper.existsActiveMember(tripId, userId);
+    }
+
+    private boolean markMemberLeft(Long tripId, Long userId) {
+        if (tripMemberMapper.markLeft(tripId, userId) == 0) {
+            return false;
+        }
+        if (tripMemberMapper.findAnyActiveMemberForUpdate(tripId) == null) {
+            // The trip is also the deletion root for its shared plan (ERD-01).
+            tripMapper.softDelete(tripId);
+        }
+        return true;
     }
 
     private Trip checkMembership(Trip trip, Long userId) {

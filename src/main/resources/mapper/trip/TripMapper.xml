@@ -22,4 +22,11 @@
         <include refid="selectActiveTrip"/>
         FOR UPDATE
     </select>
+
+    <update id="softDelete">
+        UPDATE trips
+        SET deleted_at = CURRENT_TIMESTAMP
+        WHERE id = #{tripId}
+          AND deleted_at IS NULL
+    </update>
 </mapper>

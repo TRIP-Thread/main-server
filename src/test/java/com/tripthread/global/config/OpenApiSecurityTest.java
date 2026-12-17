@@ -19,6 +19,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -26,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @MockitoBean(types = {
         EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
         TripMapper.class, TripMemberMapper.class,
-        UserMapper.class, UserSummaryMapper.class, JavaMailSender.class
+        UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class
 })
 class OpenApiSecurityTest {
 
@@ -59,6 +60,8 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.info.title").value("TRIP Thread 백엔드 API"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].post.summary").value("여행방 생성"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].post.tags[0]").value("여행방"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/members/me'].delete.summary").value("여행방 나가기"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/members/me'].delete.requestBody").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/invitations'].post.summary").value("여행방 초대 발송"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/invitations'].post.tags[0]").value("초대"))
                 .andExpect(jsonPath("$.paths['/api/v1/invitations/received'].get.summary").value("받은 초대 조회"))

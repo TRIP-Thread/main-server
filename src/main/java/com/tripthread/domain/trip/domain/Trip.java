@@ -1,6 +1,7 @@
 package com.tripthread.domain.trip.domain;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,4 +20,8 @@ public class Trip {
     private LocalDate endDate;
     private long planningVersion;
     private Long createdByUserId;
+
+    public long getTotalDays() {
+        return ChronoUnit.DAYS.between(startDate, endDate) + 1;
+    }
 }

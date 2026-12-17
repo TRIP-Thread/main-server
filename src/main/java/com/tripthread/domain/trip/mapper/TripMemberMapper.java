@@ -18,6 +18,8 @@ public interface TripMemberMapper {
 
     boolean existsActiveMember(@Param("tripId") Long tripId, @Param("userId") Long userId);
 
+    List<TripMemberRow> selectActiveMembers(Long tripId);
+
     int markLeft(@Param("tripId") Long tripId, @Param("userId") Long userId);
 
     Long findAnyActiveMemberForUpdate(Long tripId);

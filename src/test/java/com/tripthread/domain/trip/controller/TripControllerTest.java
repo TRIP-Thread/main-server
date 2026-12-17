@@ -5,24 +5,32 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
+import com.tripthread.domain.trip.dto.response.TripDetailResponse;
+import com.tripthread.domain.trip.service.TripDetailService;
 import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.CorsProperties;
 import com.tripthread.global.config.SecurityConfig;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import com.tripthread.global.security.CustomAccessDeniedHandler;
 import com.tripthread.global.security.CustomAuthenticationEntryPoint;
 import com.tripthread.global.security.JwtAuthenticationFilter;
 import com.tripthread.global.security.JwtProperties;
 import com.tripthread.global.security.JwtTokenProvider;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -58,6 +66,9 @@ class TripControllerTest {
     @MockitoBean
     private TripService tripService;
 
+    @MockitoBean
+    private TripDetailService tripDetailService;
+
     @Test
     void returnsCreatedUsingAuthenticatedUserAndTrimmedTitle() throws Exception {
         LocalDate startDate = LocalDate.of(2026, 12, 18);
@@ -83,6 +94,47 @@ class TripControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
         verifyNoInteractions(tripService);
+    }
+
+    @Test
+    void returnsTripDetailUsingTheAuthenticatedUser() throws Exception {
+        LocalDate startDate = LocalDate.of(2026, 12, 18);
+        when(tripDetailService.getTripDetail(17L, USER_ID)).thenReturn(new TripDetailResponse(
+                17L, "제주 여행", startDate, startDate.plusDays(2), 3, 1, 4,
+                List.of(new TripDetailResponse.Member(
+                        USER_ID, "여행자", null, OffsetDateTime.parse("2026-12-17T11:30:05.123+09:00")
+                )),
+                List.of()
+        ));
+
+        mockMvc.perform(get(TRIPS_URL + "/{tripId}", 17L).header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.tripId").value(17))
+                .andExpect(jsonPath("$.data.totalDays").value(3))
+                .andExpect(jsonPath("$.data.planningVersion").value(4))
+                .andExpect(jsonPath("$.data.members[0].userId").value(7))
+                .andExpect(jsonPath("$.data.members[0].joinedAt").value("2026-12-17T11:30:05.123+09:00"))
+                .andExpect(jsonPath("$.data.pendingInvitations").isArray())
+                .andExpect(jsonPath("$.data.pendingInvitations").isEmpty());
+    }
+
+    @Test
+    void requiresAuthenticationForTripDetail() throws Exception {
+        mockMvc.perform(get(TRIPS_URL + "/{tripId}", 17L))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+        verifyNoInteractions(tripDetailService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TRIP_FORBIDDEN,403", "TRIP_NOT_FOUND,404"})
+    void mapsTripDetailAccessErrors(ErrorCode errorCode, int expectedStatus) throws Exception {
+        when(tripDetailService.getTripDetail(17L, USER_ID)).thenThrow(new BusinessException(errorCode));
+
+        mockMvc.perform(get(TRIPS_URL + "/{tripId}", 17L).header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.code").value(errorCode.name()));
     }
 
     @Test

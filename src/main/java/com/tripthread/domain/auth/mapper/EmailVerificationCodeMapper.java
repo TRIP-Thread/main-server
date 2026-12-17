@@ -28,4 +28,6 @@ public interface EmailVerificationCodeMapper {
     int incrementFailedAttempts(@Param("id") long id);
 
     void markVerified(@Param("id") long id, @Param("verifiedAt") LocalDateTime verifiedAt);
+
+    int markUsed(@Param("id") long id, @Param("email") String email, @Param("usedAt") LocalDateTime usedAt);
 }

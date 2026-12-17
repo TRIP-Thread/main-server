@@ -4,6 +4,7 @@ import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
 import java.time.LocalDateTime;
+import java.util.function.Supplier;
 
 public interface TripService {
 
@@ -18,6 +19,12 @@ public interface TripService {
     Trip requireActiveMemberForUpdate(Long tripId, Long userId);
 
     boolean lockActiveTrip(Long tripId);
+
+    /** Runs acceptance in a transaction that can retry after a pending last-member departure. */
+    <T> T executeInvitationAcceptance(Supplier<T> action);
+
+    /** Checks departure priority with the trip row locked, before accepting the invitation. */
+    void confirmInvitationAcceptance(Long tripId);
 
     /** Registers or reactivates the invitee in the transaction holding the trip row lock. */
     void activateInvitedMember(Long tripId, Long userId, LocalDateTime joinedAt);

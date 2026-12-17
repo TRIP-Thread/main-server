@@ -86,9 +86,10 @@ public class InvitationServiceImpl implements InvitationService {
     }
 
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public InvitationResponse acceptInvitation(Long invitationId, Long userId) {
-        return respondToInvitation(invitationId, userId, InvitationStatus.ACCEPTED);
+        return tripService.executeInvitationAcceptance(
+                () -> respondToInvitation(invitationId, userId, InvitationStatus.ACCEPTED)
+        );
     }
 
     @Override
@@ -121,6 +122,9 @@ public class InvitationServiceImpl implements InvitationService {
         }
         requireActiveInvitee(userId);
 
+        if (responseStatus == InvitationStatus.ACCEPTED) {
+            tripService.confirmInvitationAcceptance(tripId);
+        }
         OffsetDateTime now = OffsetDateTime.now(KST);
         OffsetDateTime respondedAt = now.truncatedTo(ChronoUnit.SECONDS);
         if (invitationMapper.updatePendingResponse(invitationId, responseStatus, respondedAt.toLocalDateTime()) == 0) {

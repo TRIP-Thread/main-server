@@ -3,6 +3,7 @@ package com.tripthread.domain.trip.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -39,6 +40,9 @@ class TripServiceImplTest {
 
     @Mock
     private TripMemberMapper tripMemberMapper;
+
+    @Mock
+    private TripDepartureCoordinator departureCoordinator;
 
     @InjectMocks
     private TripServiceImpl tripService;
@@ -126,12 +130,21 @@ class TripServiceImplTest {
 
         tripService.leaveAllTripsOnWithdraw(USER_ID);
 
+        InOrder order = inOrder(departureCoordinator, tripMapper);
+        order.verify(departureCoordinator).registerDepartureInCurrentTransaction(TRIP_ID, USER_ID);
+        order.verify(departureCoordinator).registerDepartureInCurrentTransaction(18L, USER_ID);
+        order.verify(departureCoordinator).registerDepartureInCurrentTransaction(19L, USER_ID);
+        order.verify(tripMapper).findActiveByIdForUpdate(TRIP_ID);
         verify(tripMapper).softDelete(TRIP_ID);
         verify(tripMapper, never()).softDelete(18L);
         verify(tripMemberMapper, never()).markLeft(19L, USER_ID);
     }
 
     private void stubActiveMembership() {
+        doAnswer(invocation -> {
+            invocation.getArgument(2, Runnable.class).run();
+            return null;
+        }).when(departureCoordinator).executeDeparture(eq(TRIP_ID), eq(USER_ID), any(Runnable.class));
         when(tripMapper.findActiveByIdForUpdate(TRIP_ID)).thenReturn(Trip.builder().id(TRIP_ID).build());
         when(tripMemberMapper.existsActiveMember(TRIP_ID, USER_ID)).thenReturn(true);
         when(tripMemberMapper.markLeft(TRIP_ID, USER_ID)).thenReturn(1);

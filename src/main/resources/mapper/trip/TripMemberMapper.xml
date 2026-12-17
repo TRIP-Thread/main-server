@@ -48,6 +48,13 @@
         FOR UPDATE
     </select>
 
+    <select id="findSoleActiveMemberId" resultType="long">
+        SELECT CASE WHEN COUNT(*) = 1 THEN MIN(user_id) END
+        FROM trip_members
+        WHERE trip_id = #{tripId}
+          AND left_at IS NULL
+    </select>
+
     <select id="findActiveTripIdsByUser" resultType="long">
         SELECT m.trip_id
         FROM trip_members m

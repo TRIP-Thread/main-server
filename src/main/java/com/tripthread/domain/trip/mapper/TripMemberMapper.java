@@ -22,5 +22,7 @@ public interface TripMemberMapper {
 
     Long findAnyActiveMemberForUpdate(Long tripId);
 
+    Long findSoleActiveMemberId(Long tripId);
+
     List<Long> findActiveTripIdsByUser(Long userId);
 }

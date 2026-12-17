@@ -20,6 +20,7 @@ import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
@@ -53,7 +54,7 @@ class InvitationResponseServiceTest {
         when(invitationMapper.updatePendingResponse(eq(INVITATION_ID), eq(InvitationStatus.ACCEPTED), any()))
                 .thenReturn(1);
 
-        InvitationResponse response = invitationService.acceptInvitation(INVITATION_ID, INVITEE_ID);
+        InvitationResponse response = acceptInvitation();
 
         assertThat(response.invitationId()).isEqualTo(INVITATION_ID);
         assertThat(response.tripId()).isEqualTo(TRIP_ID);
@@ -63,6 +64,7 @@ class InvitationResponseServiceTest {
         order.verify(invitationMapper).findById(INVITATION_ID);
         order.verify(tripService).lockActiveTrip(TRIP_ID);
         order.verify(invitationMapper).findStatusForUpdate(INVITATION_ID);
+        order.verify(tripService).confirmInvitationAcceptance(TRIP_ID);
         order.verify(invitationMapper).updatePendingResponse(
                 INVITATION_ID, InvitationStatus.ACCEPTED, response.respondedAt().toLocalDateTime()
         );
@@ -83,17 +85,18 @@ class InvitationResponseServiceTest {
 
     @Test
     void rejectsMissingInvitationOrDifferentInviteeBeforeLocking() {
-        assertError(ErrorCode.INV_NOT_FOUND, () -> invitationService.acceptInvitation(INVITATION_ID, INVITEE_ID));
+        assertError(ErrorCode.INV_NOT_FOUND, this::acceptInvitation);
         stubRecipient();
         assertError(ErrorCode.INV_FORBIDDEN, () -> invitationService.rejectInvitation(INVITATION_ID, 7L));
-        verifyNoInteractions(tripService, userSummaryService);
+        verify(tripService, never()).lockActiveTrip(any());
+        verifyNoInteractions(userSummaryService);
     }
 
     @Test
     void rejectsPendingInvitationForDeletedTrip() {
         stubInvitation(false, InvitationStatus.PENDING);
 
-        assertError(ErrorCode.INV_TRIP_DELETED, () -> invitationService.acceptInvitation(INVITATION_ID, INVITEE_ID));
+        assertError(ErrorCode.INV_TRIP_DELETED, this::acceptInvitation);
         verify(invitationMapper, never()).updatePendingResponse(any(), any(), any());
     }
 
@@ -112,8 +115,7 @@ class InvitationResponseServiceTest {
         when(userSummaryService.getActiveSummary(INVITEE_ID))
                 .thenThrow(new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        assertError(ErrorCode.AUTH_WITHDRAWN_USER,
-                () -> invitationService.acceptInvitation(INVITATION_ID, INVITEE_ID));
+        assertError(ErrorCode.AUTH_WITHDRAWN_USER, this::acceptInvitation);
         verify(invitationMapper, never()).updatePendingResponse(any(), any(), any());
     }
 
@@ -121,9 +123,14 @@ class InvitationResponseServiceTest {
     void failedConditionalUpdateDoesNotActivateMembership() {
         stubInvitation(true, InvitationStatus.PENDING);
 
-        assertError(ErrorCode.INV_ALREADY_RESPONDED,
-                () -> invitationService.acceptInvitation(INVITATION_ID, INVITEE_ID));
+        assertError(ErrorCode.INV_ALREADY_RESPONDED, this::acceptInvitation);
         verify(tripService, never()).activateInvitedMember(any(), any(), any());
+    }
+
+    private InvitationResponse acceptInvitation() {
+        when(tripService.executeInvitationAcceptance(any()))
+                .thenAnswer(invocation -> invocation.<Supplier<InvitationResponse>>getArgument(0).get());
+        return invitationService.acceptInvitation(INVITATION_ID, INVITEE_ID);
     }
 
     private void stubRecipient() {

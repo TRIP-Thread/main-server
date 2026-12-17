@@ -13,11 +13,18 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tripthread.domain.auth.client.EmailVerificationMailSender;
+import com.tripthread.domain.auth.dto.request.LoginRequest;
+import com.tripthread.domain.auth.dto.request.PasswordResetRequest;
+import com.tripthread.domain.auth.dto.request.SignupRequest;
 import com.tripthread.domain.auth.enums.EmailVerificationPurpose;
+import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
+import com.tripthread.domain.user.dto.UserAuthAccount;
 import com.tripthread.domain.user.dto.UserEmailAccount;
+import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.domain.user.service.UserService;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import com.tripthread.global.security.JwtTokenProvider;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -32,11 +39,15 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceImplTest {
 
     private static final String EMAIL = "traveler@example.com";
+    private static final String PASSWORD = "travel password";
+    private static final String NICKNAME = "제주 러버";
+    private static final String VERIFICATION_TOKEN = "verification-proof";
 
     @Mock
     private UserService userService;
@@ -46,6 +57,18 @@ class AuthServiceImplTest {
 
     @Mock
     private EmailVerificationMailSender mailSender;
+
+    @Mock
+    private EmailVerificationToken verificationToken;
+
+    @Mock
+    private JwtTokenProvider jwtTokenProvider;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private RefreshTokenMapper refreshTokenMapper;
 
     @InjectMocks
     private AuthServiceImpl authService;
@@ -146,7 +169,9 @@ class AuthServiceImplTest {
     @ParameterizedTest
     @EnumSource(EmailVerificationPurpose.class)
     void verifiesTheHashWithTheRequestedPurpose(EmailVerificationPurpose purpose) throws Exception {
-        when(codeStore.verify(EMAIL, purpose, hash("012345"))).thenReturn(Optional.empty());
+        when(codeStore.verify(EMAIL, purpose, hash("012345")))
+                .thenReturn(new EmailVerificationCodeStore.VerificationResult(15L, null));
+        when(verificationToken.issue(15L, purpose)).thenReturn("verification-proof");
         var response = authService.verifyEmailVerification(EMAIL, purpose, "012345");
 
         verify(codeStore).verify(EMAIL, purpose, hash("012345"));
@@ -154,6 +179,7 @@ class AuthServiceImplTest {
         assertThat(response.email()).isEqualTo(EMAIL);
         assertThat(response.purpose()).isEqualTo(purpose);
         assertThat(response.verified()).isTrue();
+        assertThat(response.verificationToken()).isEqualTo("verification-proof");
     }
 
     @Test
@@ -175,9 +201,196 @@ class AuthServiceImplTest {
     @EnumSource(value = ErrorCode.class, names = {"AUTH_EMAIL_CODE_INVALID", "AUTH_EMAIL_CODE_ATTEMPTS_EXCEEDED"})
     void propagatesTheCommittedVerificationOutcome(ErrorCode error) throws Exception {
         var purpose = EmailVerificationPurpose.PASSWORD_RESET;
-        when(codeStore.verify(EMAIL, purpose, hash("012345"))).thenReturn(Optional.of(error));
+        when(codeStore.verify(EMAIL, purpose, hash("012345")))
+                .thenReturn(EmailVerificationCodeStore.VerificationResult.failure(error));
 
         assertThatThrownBy(() -> authService.verifyEmailVerification(EMAIL, purpose, "012345"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getErrorCode()).isEqualTo(error));
+        verifyNoInteractions(verificationToken);
+    }
+
+    @Test
+    void createsAUserOnlyAfterConsumingTheSignupVerification() {
+        var purpose = EmailVerificationPurpose.SIGNUP;
+        when(verificationToken.requireVerificationId(VERIFICATION_TOKEN, purpose)).thenReturn(15L);
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("password-hash");
+        when(userService.register(EMAIL, "password-hash", NICKNAME)).thenReturn(31L);
+
+        var response = authService.signup(new SignupRequest(EMAIL, PASSWORD, PASSWORD, NICKNAME, VERIFICATION_TOKEN));
+
+        assertThat(response.userId()).isEqualTo(31L);
+        assertThat(response.role()).isEqualTo(UserRole.USER);
+        var ordered = inOrder(codeStore, userService);
+        ordered.verify(codeStore).consume(EMAIL, purpose, 15L);
+        ordered.verify(userService).register(EMAIL, "password-hash", NICKNAME);
+    }
+
+    @Test
+    void rejectsNewPasswordOutsideTheBcryptByteLimit() {
+        String tooLong = "가".repeat(25);
+
+        assertAuthError(ErrorCode.COMMON_INVALID_INPUT, () -> authService.signup(
+                new SignupRequest(EMAIL, tooLong, tooLong, NICKNAME, VERIFICATION_TOKEN)));
+        assertAuthError(ErrorCode.COMMON_INVALID_INPUT, () -> authService.resetPassword(
+                new PasswordResetRequest(EMAIL, tooLong, tooLong, VERIFICATION_TOKEN)));
+        verifyNoInteractions(codeStore, passwordEncoder);
+    }
+
+    @Test
+    void countsSupplementaryUnicodeCharactersOnceForThePasswordMinimum() {
+        String tooShort = "😀".repeat(7);
+
+        assertAuthError(ErrorCode.COMMON_INVALID_INPUT, () -> authService.signup(
+                new SignupRequest(EMAIL, tooShort, tooShort, NICKNAME, VERIFICATION_TOKEN)));
+        verifyNoInteractions(codeStore, passwordEncoder);
+    }
+
+    @Test
+    void rejectsMismatchedPasswordConfirmation() {
+        assertAuthError(ErrorCode.AUTH_PASSWORD_MISMATCH, () -> authService.resetPassword(
+                new PasswordResetRequest(EMAIL, PASSWORD, "different", VERIFICATION_TOKEN)));
+        verifyNoInteractions(codeStore, passwordEncoder);
+    }
+
+    @Test
+    void returnsTheLoginUserAndPersistsOnlyTheRefreshHash() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+        when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+        when(userService.lockAuthAccountById(31L)).thenReturn(Optional.of(account(false)));
+        stubSession();
+
+        var session = authService.login(new LoginRequest(EMAIL, PASSWORD));
+
+        assertThat(session.user().role()).isEqualTo(UserRole.ADMIN);
+        assertThat(session.accessToken()).isEqualTo("access");
+        assertThat(session.refreshToken()).isEqualTo("new-refresh");
+        var ordered = inOrder(userService, passwordEncoder, refreshTokenMapper);
+        ordered.verify(userService).findAuthAccountByEmail(EMAIL);
+        ordered.verify(passwordEncoder).matches(PASSWORD, "password-hash");
+        ordered.verify(userService).lockAuthAccountById(31L);
+        ordered.verify(refreshTokenMapper).insert(31L, "new-refresh-hash", 1209600);
+    }
+
+    @Test
+    void rejectsIncorrectCredentialsWithoutLockingTheAccount() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+
+        assertAuthError(ErrorCode.AUTH_INVALID_CREDENTIALS, () -> authService.login(new LoginRequest(EMAIL, "wrong")));
+        verify(userService, times(0)).lockAuthAccountById(31L);
+        verifyNoInteractions(refreshTokenMapper);
+    }
+
+    @Test
+    void rejectsWithdrawnAccountLogin() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(true)));
+        when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+
+        assertAuthError(ErrorCode.AUTH_WITHDRAWN_USER, () -> authService.login(new LoginRequest(EMAIL, PASSWORD)));
+        verifyNoInteractions(refreshTokenMapper);
+    }
+
+    @Test
+    void rejectsLoginIfPasswordHashChangedBeforeLockingTheAccount() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+        when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+        when(userService.lockAuthAccountById(31L)).thenReturn(Optional.of(
+                new UserAuthAccount(31L, EMAIL, "new-hash", NICKNAME, null, UserRole.ADMIN, false)));
+
+        assertAuthError(ErrorCode.AUTH_INVALID_CREDENTIALS, () -> authService.login(new LoginRequest(EMAIL, PASSWORD)));
+        verifyNoInteractions(refreshTokenMapper);
+    }
+
+    @Test
+    void rejectsLoginIfTheAccountWasWithdrawnBeforeLocking() {
+        when(userService.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(false)));
+        when(passwordEncoder.matches(PASSWORD, "password-hash")).thenReturn(true);
+        when(userService.lockAuthAccountById(31L)).thenReturn(Optional.of(account(true)));
+
+        assertAuthError(ErrorCode.AUTH_WITHDRAWN_USER, () -> authService.login(new LoginRequest(EMAIL, PASSWORD)));
+        verifyNoInteractions(refreshTokenMapper);
+    }
+
+    @Test
+    void rotatesOnlyTheRequestingUsersActiveRefreshToken() {
+        stubOldRefresh(false);
+        when(refreshTokenMapper.revokeForRotation(31L, "old-refresh-hash")).thenReturn(1);
+        stubSession();
+
+        assertThat(authService.reissue("old-refresh").refreshToken()).isEqualTo("new-refresh");
+
+        var ordered = inOrder(userService, refreshTokenMapper);
+        ordered.verify(userService).lockAuthAccountById(31L);
+        ordered.verify(refreshTokenMapper).revokeForRotation(31L, "old-refresh-hash");
+        ordered.verify(refreshTokenMapper).insert(31L, "new-refresh-hash", 1209600);
+    }
+
+    @Test
+    void rejectsMissingAndPreviouslyRotatedRefreshTokens() {
+        assertAuthError(ErrorCode.AUTH_REFRESH_TOKEN_INVALID, () -> authService.reissue(null));
+        stubOldRefresh(false);
+        assertAuthError(ErrorCode.AUTH_REFRESH_TOKEN_INVALID, () -> authService.reissue("old-refresh"));
+        verify(refreshTokenMapper).revokeForRotation(31L, "old-refresh-hash");
+        verify(jwtTokenProvider, times(0)).createRefreshToken(31L);
+    }
+
+    @Test
+    void revokesAnExistingRefreshTokenForAWithdrawnAccount() {
+        stubOldRefresh(true);
+        when(refreshTokenMapper.revokeForRotation(31L, "old-refresh-hash")).thenReturn(1);
+
+        assertAuthError(ErrorCode.AUTH_WITHDRAWN_USER, () -> authService.reissue("old-refresh"));
+
+        verify(refreshTokenMapper).revokeForRotation(31L, "old-refresh-hash");
+        verify(jwtTokenProvider, times(0)).createRefreshToken(31L);
+    }
+
+    @Test
+    void logoutWithCookieScopesRevocationToTheAuthenticatedUser() {
+        when(jwtTokenProvider.sha256Hex("old-refresh")).thenReturn("old-refresh-hash");
+        authService.logout(42L, null);
+        verifyNoInteractions(refreshTokenMapper);
+
+        authService.logout(42L, "old-refresh");
+
+        verify(refreshTokenMapper).revoke(42L, "old-refresh-hash");
+    }
+
+    @Test
+    void resetsThePasswordAndRevokesTheUsersActiveRefreshTokens() {
+        var purpose = EmailVerificationPurpose.PASSWORD_RESET;
+        when(verificationToken.requireVerificationId(VERIFICATION_TOKEN, purpose)).thenReturn(15L);
+        String atLimit = "가".repeat(24);
+        when(passwordEncoder.encode(atLimit)).thenReturn("new-hash");
+        when(userService.lockAuthAccountByEmail("TRAVELER@example.com")).thenReturn(Optional.of(account(false)));
+
+        authService.resetPassword(new PasswordResetRequest("TRAVELER@example.com", atLimit, atLimit, VERIFICATION_TOKEN));
+
+        var ordered = inOrder(userService, codeStore, refreshTokenMapper);
+        ordered.verify(userService).lockAuthAccountByEmail("TRAVELER@example.com");
+        ordered.verify(codeStore).consume(EMAIL, purpose, 15L);
+        ordered.verify(userService).changePassword(31L, "new-hash");
+        ordered.verify(refreshTokenMapper).revokeAllActive(31L);
+    }
+
+    private void stubOldRefresh(boolean withdrawn) {
+        when(jwtTokenProvider.parseRefreshTokenUserId("old-refresh")).thenReturn(31L);
+        when(jwtTokenProvider.sha256Hex("old-refresh")).thenReturn("old-refresh-hash");
+        when(userService.lockAuthAccountById(31L)).thenReturn(Optional.of(account(withdrawn)));
+    }
+
+    private void stubSession() {
+        when(jwtTokenProvider.createAccessToken(31L, EMAIL, UserRole.ADMIN)).thenReturn("access");
+        when(jwtTokenProvider.createRefreshToken(31L)).thenReturn("new-refresh");
+        when(jwtTokenProvider.sha256Hex("new-refresh")).thenReturn("new-refresh-hash");
+        when(jwtTokenProvider.getRefreshExpirationSeconds()).thenReturn(1209600L);
+    }
+
+    private UserAuthAccount account(boolean withdrawn) {
+        return new UserAuthAccount(31L, EMAIL, "password-hash", NICKNAME, null, UserRole.ADMIN, withdrawn);
+    }
+
+    private void assertAuthError(ErrorCode error, Runnable action) {
+        assertThatThrownBy(action::run)
                 .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getErrorCode()).isEqualTo(error));
     }
 

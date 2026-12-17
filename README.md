@@ -53,6 +53,52 @@ JWT 서명 키는 32바이트 이상으로 만들어 로컬 설정의 `app.jwt.s
 - **Swagger UI** (로컬 프로파일): `http://localhost:8080/swagger-ui.html`
 - **Health Check**: `GET http://localhost:8080/api/v1/health`
 
+## 서귀포시 초기 장소 구축
+
+일반 기동에서는 수집기가 등록되지 않습니다. Java 21과 로컬 JWT 설정을 준비하고
+대상 스키마의 `places` 테이블과 접속 계정을 확인합니다. 처음에는 빈 격리 스키마를 사용합니다.
+`db/schema.sql` 전체를 실행하면 `USE trip_thread`로 전환되므로 격리 DB에는
+`CREATE TABLE IF NOT EXISTS places` 문만 적용합니다. UPSERT의 행 별칭은 MySQL 8.0.19 이상에서 지원합니다.
+
+온라인 요청에만 `app.tour-api.service-key`가 필요합니다. Git에서 제외한 로컬 설정을 사용하거나
+환경변수 `TOUR_API_SERVICE_KEY`로 주입합니다. 같은 키가 로컬 설정에도 있다면 해당 설정이 우선할 수 있습니다.
+키나 요청 URL을 로그에 남기는 HTTP 디버그 옵션은 사용하지 않습니다.
+
+```powershell
+# 실제로 준비한 DB와 Git 저장소 밖의 회차 경로로 변경합니다.
+$env:SPRING_DATASOURCE_URL = 'jdbc:mysql://localhost:3306/place_it_example?serverTimezone=Asia/Seoul&characterEncoding=UTF-8'
+$seedDirectory = 'C:/SSAFY/data/trip-thread/seogwipo/run-example'
+$seedMode = 'sample'
+$limit = 5
+.\mvnw.cmd -B spring-boot:run "-Dspring-boot.run.profiles=local,bootstrap" "-Dspring-boot.run.jvmArguments=-Dspring.devtools.restart.enabled=false -Djdk.httpclient.redirects.retrylimit=1" "-Dspring-boot.run.arguments=--app.bootstrap.places.mode=$seedMode --app.bootstrap.places.directory=$seedDirectory --app.bootstrap.places.max-requests=$limit"
+```
+
+각 실행의 마지막 요약을 확인한 뒤 Ctrl+C로 종료합니다. 웹 서버는 127.0.0.1의 임시 포트에 뜹니다.
+같은 회차에서 모드와 최초 요청 상한을 변경한 뒤 마지막 명령을 다시 실행합니다.
+실행을 마치면 이 셸의 DB 설정을 원래대로 복원합니다.
+
+| 모드 | 처리 범위 |
+| --- | --- |
+| `sample` | 세 분류 표본과 상세를 저장하고 한국관광공사 이미지 호스트의 HTTPS 응답을 확인합니다. 미확인 호스트는 HTTP 원본을 유지합니다. DB 쓰기는 없습니다. |
+| `collect` | 표본과 정상 페이지를 재사용하고, 유형별 총건수와 중복을 검증한 뒤 기본 정보를 한 트랜잭션으로 저장합니다. 소개문은 건별로 보완합니다. 중단 시 같은 회차로 재개합니다. |
+| `retry` | 실행 시작 시점의 실패 ID만 처리합니다. DB 소개문이나 정상 상세 파일이 있으면 다시 요청하지 않습니다. |
+| `replay` | 완전한 로컬 목록으로 DB를 재구성합니다. 외부 호출과 원본·실패 목록 갱신이 없습니다. 상세 누락은 `missing`으로 보고합니다. |
+
+- `max-requests`는 실행별 최초 요청 상한입니다. 생략하면 별도 상한이 없습니다. 이전 조사 기준 총 466회 중 표본에 5회를 썼다면 다음 `collect`는 461로 설정합니다. 실제 건수는 달라질 수 있습니다. 재시도는 별도이므로 잔여 한도를 확인합니다. `replay`는 0으로 지정할 수 있습니다.
+- `application-bootstrap.yml`에서 서귀포시 50/130, 유형 12·39, 페이지 크기 100, 최소 간격 300ms, 연결 5초, 응답 10초를 지정합니다. 일시 오류는 최초 요청 후 1초·2초 간격으로 최대 두 번 더 시도합니다. JVM 옵션으로 JDK 내부 재시도를 제한합니다. 인증·한도 오류 시 실행을 멈춥니다.
+- 회차별 `manifest.json`에 조건·유형별 총건수·이미지 점검 결과·완료 단계를 보관합니다. 조건이나 총건수가 달라지거나 동일 ID의 기본 정보가 충돌하면 원본을 검토하고 새 회차를 사용합니다. 한 회차는 동시에 한 프로세스만 실행합니다.
+- `list/<유형>/page-001.json`, `detail/<contentId>.json`은 DB 적용 전에 저장됩니다. DB 오류를 해결한 뒤 같은 모드를 재실행합니다. `failed-content-ids.json`에는 상세 요청이 실패한 ID만 남습니다. 정상 응답의 빈 소개문은 `empty`, DB에만 있는 소개문은 `dbOnly`, 중단으로 남은 작업은 `unprocessed`로 구분합니다.
+- `List`의 수신 수에서 제외·중복을 뺀 합과 `Basic committed`를 비교합니다. `Detail`의 실패·누락·DB 전용 건수를 확인하고 `Counts`의 목록·상세·재시도 수를 합산합니다. 빈 검증 DB에서 `replay`를 두 번 실행해 외부 호출 0회, 동일한 외부 ID별 내부 ID와 행 수를 확인한 후 대상 개발 DB에 재적재합니다.
+
+통합 테스트는 수집기와 별도로 `PLACE_IT_DB_URL`, `PLACE_IT_DB_USERNAME`, `PLACE_IT_DB_PASSWORD`를 사용합니다.
+`place_it_*` 전용 테스트 스키마에서만 실행하고 실제 실행 건수와 건너뛴 건수를 확인합니다.
+
+```powershell
+.\mvnw.cmd -B "-Dtest=TourApiPlaceSeederTest,TourApiClientTest,TourApiSnapshotStoreTest,TourApiPlaceNormalizerTest" test
+.\mvnw.cmd -B "-Dtest=PlaceSeedMySqlIntegrationTest" test
+.\mvnw.cmd -B test
+```
+
 ## Documentation (SSOT)
 
 - 협업 규칙 및 Git 컨벤션: [`TRIP-Thread/.github/CONTRIBUTION.md`](https://github.com/TRIP-Thread/.github/blob/main/CONTRIBUTION.md)

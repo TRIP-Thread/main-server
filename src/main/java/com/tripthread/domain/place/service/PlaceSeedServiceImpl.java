@@ -3,6 +3,8 @@ package com.tripthread.domain.place.service;
 import com.tripthread.domain.place.dto.PlaceSeed;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper.PlaceId;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,7 +34,7 @@ public class PlaceSeedServiceImpl implements PlaceSeedService {
         var saved = mapper.selectPlaceIdsByExternalIds(ids).stream()
                 .collect(Collectors.toUnmodifiableMap(PlaceId::externalId, PlaceId::id));
         if (saved.size() != ids.size() || !saved.keySet().containsAll(ids)) {
-            throw new IllegalStateException("장소 저장 결과가 대상 ID와 일치하지 않습니다.");
+            throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR, "장소 저장 결과가 대상 ID와 일치하지 않습니다.");
         }
         return saved;
     }
@@ -47,11 +49,11 @@ public class PlaceSeedServiceImpl implements PlaceSeedService {
     @Transactional
     public void applyDescription(String externalId, String description) {
         if (description == null || description.isBlank()) {
-            throw new IllegalArgumentException("빈 소개문은 저장할 수 없습니다.");
+            throw new BusinessException(ErrorCode.COMMON_INVALID_INPUT, "빈 소개문은 저장할 수 없습니다.");
         }
         if (mapper.updateMissingDescription(externalId, description) == 0
                 && !mapper.selectDescribedExternalIds(List.of(externalId)).contains(externalId)) {
-            throw new IllegalStateException("소개문 저장 대상 누락 또는 갱신 실패: " + externalId);
+            throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR, "소개문 저장 대상 누락 또는 갱신 실패: " + externalId);
         }
     }
 }

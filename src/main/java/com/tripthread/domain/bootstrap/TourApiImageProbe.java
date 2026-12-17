@@ -7,6 +7,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import javax.imageio.ImageIO;
 
 final class TourApiImageProbe {
@@ -19,7 +22,7 @@ final class TourApiImageProbe {
                     return false;
                 }
                 var request = HttpRequest.newBuilder(target).timeout(settings.requestTimeout()).build();
-                var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                var response = receive(client, request);
                 if (response.statusCode() == 200) {
                     return ImageIO.read(new ByteArrayInputStream(response.body())) != null;
                 }
@@ -29,15 +32,29 @@ final class TourApiImageProbe {
                 }
                 target = target.resolve(location.get());
             }
-        } catch (IOException | IllegalArgumentException ignored) {
+        } catch (IOException | IllegalArgumentException | ExecutionException | TimeoutException ignored) {
             return false;
         }
         return false;
     }
 
+    static HttpResponse<byte[]> receive(HttpClient client, HttpRequest request)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        var pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
+        try {
+            return pending.get(request.timeout().orElseThrow().toMillis(), TimeUnit.MILLISECONDS);
+        } finally {
+            pending.cancel(true);
+        }
+    }
+
+    static boolean supportsHttpsPort(URI uri) {
+        return uri.getPort() == -1 || uri.getPort() == 443;
+    }
+
     private static boolean allowed(URI target) {
         return "https".equals(target.getScheme()) && target.getHost() != null
                 && target.getHost().endsWith(".visitkorea.or.kr") && target.getUserInfo() == null
-                && (target.getPort() == -1 || target.getPort() == 443);
+                && supportsHttpsPort(target);
     }
 }

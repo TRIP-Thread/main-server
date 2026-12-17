@@ -54,6 +54,16 @@ class TourApiPlaceNormalizerTest {
     }
 
     @Test
+    void convertsOnlyVerifiedHttpsPorts() {
+        for (String port : List.of(":80", ":8080", ":443", "")) {
+            String url = "http://example.com" + port + "/a?q=%23";
+            var result = normalizer.normalize(item().put("firstimage", url), "39", Set.of("example.com"));
+            String expected = port.isEmpty() || port.equals(":443") ? url.replace("http:", "https:") : url;
+            assertThat(result.place().thumbnailUrl()).isEqualTo(expected);
+        }
+    }
+
+    @Test
     void parsesHtmlAndDecodesOnlyOnce() {
         assertThat(normalizer.description("<p>바다&nbsp; 전망<br>커피 &amp; 차</p><p>&#65;<br/> &amp;lt;</p>"))
                 .isEqualTo("바다 전망\n커피 & 차\n\nA\n&lt;");

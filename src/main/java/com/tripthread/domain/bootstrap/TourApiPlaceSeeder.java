@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -81,29 +82,36 @@ public class TourApiPlaceSeeder implements ApplicationRunner {
         int processed = 0;
         try {
             for (String id : ids) {
-                var saved = store.overview(id);
-                if (described.contains(id)) {
-                    if (saved.isEmpty() || normalizer.description(saved.get()).isBlank()) {
-                        dbOnly++;
-                    }
-                } else if (saved.isEmpty() && replay) {
-                    missing++;
-                } else if (saved.isEmpty() && !retry && failed.contains(id)) {
-                    // A previous failure requires an explicit retry.
-                    processed++;
-                    continue;
-                } else {
-                    String overview;
-                    try {
-                        overview = saved.isPresent() ? saved.get() : store.saveDetail(id, client.detail(id));
-                    } catch (TourApiResponse.Invalid e) {
-                        failed.add(id);
-                        store.saveFailures(failed);
-                        log.warn("Detail failed id={} reason={}", id, e.getMessage());
+                Optional<String> cached;
+                try {
+                    cached = store.overview(id).map(normalizer::description);
+                } catch (IllegalArgumentException e) {
+                    log.warn("Unusable description snapshot id={}", id);
+                    if (!retry && !described.contains(id)) {
+                        recordFailure(store, failed, id, replay);
                         processed++;
                         continue;
                     }
-                    String text = normalizer.description(overview);
+                    cached = Optional.empty();
+                }
+                if (described.contains(id)) {
+                    if (cached.isEmpty() || cached.get().isBlank()) {
+                        dbOnly++;
+                    }
+                } else if (cached.isEmpty() && replay) {
+                    missing++;
+                } else if (cached.isEmpty() && !retry && failed.contains(id)) {
+                    processed++;
+                    continue;
+                } else {
+                    String text;
+                    try {
+                        text = cached.isPresent() ? cached.get() : fetchDescription(store, id);
+                    } catch (TourApiResponse.Invalid | IllegalArgumentException e) {
+                        recordFailure(store, failed, id, replay);
+                        processed++;
+                        continue;
+                    }
                     if (text.isEmpty()) {
                         empty++;
                     } else {
@@ -128,6 +136,18 @@ public class TourApiPlaceSeeder implements ApplicationRunner {
         } finally {
             log.info("Detail applied={} existing={} dbOnly={} empty={} missing={} failures={} unprocessed={}",
                     applied, described.size(), dbOnly, empty, missing, failed.size(), ids.size() - processed);
+        }
+    }
+
+    private String fetchDescription(TourApiSnapshotStore store, String id) throws IOException {
+        return normalizer.description(store.saveDetail(id, client.detail(id)));
+    }
+
+    private void recordFailure(TourApiSnapshotStore store, Set<String> failed, String id, boolean replay)
+            throws IOException {
+        log.warn("Detail failed id={}", id);
+        if (failed.add(id) && !replay) {
+            store.saveFailures(failed);
         }
     }
 
@@ -204,12 +224,16 @@ public class TourApiPlaceSeeder implements ApplicationRunner {
                         store.checkedHost(host, ok);
                         log.info("Image host={} HTTPS={}", host, ok);
                     }
-                    if (categories.add(place.category())) {
+                    if (!categories.contains(place.category())) {
                         String id = place.externalId();
-                        var saved = store.overview(id);
-                        String raw = saved.isPresent() ? saved.get() : store.saveDetail(id, client.detail(id));
-                        log.info("Sample {} id={} overviewLength={}", place.category(), id,
-                                normalizer.description(raw).length());
+                        try {
+                            var saved = store.overview(id);
+                            String text = saved.isPresent() ? normalizer.description(saved.get()) : fetchDescription(store, id);
+                            categories.add(place.category());
+                            log.info("Sample {} id={} overviewLength={}", place.category(), id, text.length());
+                        } catch (TourApiResponse.Invalid | IllegalArgumentException e) {
+                            log.warn("Skipping invalid sample id={}", id);
+                        }
                     }
                 }
                 received += page.items().size();

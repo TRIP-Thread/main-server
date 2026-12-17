@@ -54,7 +54,8 @@ final class TourApiPlaceNormalizer {
                     || !("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))) {
                 return Result.reject("firstimage");
             }
-            if ("http".equals(uri.getScheme()) && httpsHosts.contains(uri.getHost())) {
+            if ("http".equals(uri.getScheme()) && httpsHosts.contains(uri.getHost())
+                    && TourApiImageProbe.supportsHttpsPort(uri)) {
                 image = "https" + image.substring(4);
             }
         } catch (IllegalArgumentException e) {

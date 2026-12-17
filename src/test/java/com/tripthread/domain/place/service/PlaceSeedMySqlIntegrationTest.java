@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tripthread.domain.place.dto.PlaceSeed;
 import com.tripthread.domain.place.enums.PlaceCategory;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -62,7 +64,21 @@ class PlaceSeedMySqlIntegrationTest {
                 String.class, original.get(id))).isEqualTo("새 이름소개");
         assertThat(service.findDescribedIds(List.of())).isEmpty();
         assertThatThrownBy(() -> service.applyDescription("missing-" + id, "소개"))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.COMMON_INTERNAL_ERROR));
+        assertThatThrownBy(() -> service.applyDescription(id, " "))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.COMMON_INVALID_INPUT));
+    }
+
+    @Test
+    void mismatchedIdCountRollsBackUpsert() {
+        String id = UUID.randomUUID().toString();
+        assertThatThrownBy(() -> service.applyBasicPlaces(List.of(place(id, "첫 이름"), place(id, "중복"))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.COMMON_INTERNAL_ERROR));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM places WHERE external_id = ?", Integer.class, id))
+                .isZero();
     }
 
     @Test

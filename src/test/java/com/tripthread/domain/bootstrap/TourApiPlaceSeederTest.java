@@ -191,6 +191,49 @@ class TourApiPlaceSeederTest {
     }
 
     @Test
+    void oversizedDescriptionIsIsolatedAndOnlyRetryRefetchesIt() throws Exception {
+        prepare();
+        String oversized = detail("1", "가".repeat(22000));
+        when(client.detail("1")).thenReturn(oversized, detail("1", "복구"));
+        when(client.detail("2")).thenReturn(detail("2", "다음"));
+        when(client.detail("3")).thenReturn(detail("3", ""));
+        run(Mode.COLLECT);
+        verify(service).applyDescription("2", "다음");
+        Path failed = temp.resolve("failed-content-ids.json");
+        Path original = temp.resolve("detail/1.json");
+        assertThat(Files.readString(failed)).isEqualTo("[\"1\"]");
+        run(Mode.COLLECT);
+        run(Mode.REPLAY);
+        assertThat(Files.readString(original)).isEqualTo(oversized);
+        assertThat(Files.readString(failed)).isEqualTo("[\"1\"]");
+        verify(client).detail("1");
+        run(Mode.RETRY);
+        verify(client, times(2)).detail("1");
+        verify(client).detail("2");
+        verify(service).applyDescription("1", "복구");
+        assertThat(Files.readString(failed)).isEqualTo("[]");
+    }
+
+    @Test
+    void skipsUnusableSampleAndPreservesExistingDatabaseDescription() throws Exception {
+        when(client.list("12", 1)).thenReturn(page("12", "1", "4"));
+        when(client.list("39", 1)).thenReturn(page("39", "2", "3").replaceFirst("FD05", "FD01"));
+        when(client.detail(anyString())).thenAnswer(call -> {
+            String id = call.getArgument(0);
+            return detail(id, id.equals("1") ? "가".repeat(22000) : "정상");
+        });
+        run(Mode.SAMPLE);
+        verify(client).detail("4");
+        when(service.applyBasicPlaces(anyList())).thenReturn(Map.of("1", 1L, "2", 2L, "3", 3L, "4", 4L));
+        when(service.findDescribedIds(anyList())).thenReturn(Set.of("1"));
+        run(Mode.COLLECT);
+        verify(client).detail("1");
+        verify(service, never()).applyDescription(org.mockito.ArgumentMatchers.eq("1"), anyString());
+        verify(service).applyDescription("4", "정상");
+        assertThat(Files.readString(temp.resolve("failed-content-ids.json"))).isEqualTo("[]");
+    }
+
+    @Test
     void conflictingDuplicateStopsBeforeSaving() {
         when(client.list("12", 1)).thenReturn(page("12", "1"));
         when(client.list("39", 1)).thenReturn(page("39", "1"));

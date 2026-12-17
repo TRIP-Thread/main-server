@@ -10,6 +10,7 @@ import com.tripthread.global.error.ErrorCode;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +41,25 @@ public class TripServiceImpl implements TripService {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void leaveTrip(Long tripId, Long userId) {
+        requireActiveMemberForUpdate(tripId, userId);
+        if (!markMemberLeft(tripId, userId)) {
+            throw new BusinessException(ErrorCode.TRIP_FORBIDDEN);
+        }
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void leaveAllTripsOnWithdraw(Long userId) {
+        for (Long tripId : tripMemberMapper.findActiveTripIdsByUser(userId)) {
+            if (lockActiveTrip(tripId)) {
+                markMemberLeft(tripId, userId);
+            }
+        }
+    }
+
+    @Override
     public Trip requireActiveMember(Long tripId, Long userId) {
         return checkMembership(tripMapper.findActiveById(tripId), userId);
     }
@@ -65,6 +85,17 @@ public class TripServiceImpl implements TripService {
     @Override
     public boolean isActiveMember(Long tripId, Long userId) {
         return tripMemberMapper.existsActiveMember(tripId, userId);
+    }
+
+    private boolean markMemberLeft(Long tripId, Long userId) {
+        if (tripMemberMapper.markLeft(tripId, userId) == 0) {
+            return false;
+        }
+        if (tripMemberMapper.findAnyActiveMemberForUpdate(tripId) == null) {
+            // The trip is also the deletion root for its shared plan (ERD-01).
+            tripMapper.softDelete(tripId);
+        }
+        return true;
     }
 
     private Trip checkMembership(Trip trip, Long userId) {

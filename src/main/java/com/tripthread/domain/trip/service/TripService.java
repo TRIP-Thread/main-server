@@ -9,6 +9,10 @@ public interface TripService {
 
     CreateTripResponse createTrip(Long userId, CreateTripRequest request);
 
+    void leaveTrip(Long tripId, Long userId);
+
+    void leaveAllTripsOnWithdraw(Long userId);
+
     Trip requireActiveMember(Long tripId, Long userId);
 
     Trip requireActiveMemberForUpdate(Long tripId, Long userId);

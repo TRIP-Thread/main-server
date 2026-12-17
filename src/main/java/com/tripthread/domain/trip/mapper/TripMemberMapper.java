@@ -1,6 +1,7 @@
 package com.tripthread.domain.trip.mapper;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -16,4 +17,10 @@ public interface TripMemberMapper {
     );
 
     boolean existsActiveMember(@Param("tripId") Long tripId, @Param("userId") Long userId);
+
+    int markLeft(@Param("tripId") Long tripId, @Param("userId") Long userId);
+
+    Long findAnyActiveMemberForUpdate(Long tripId);
+
+    List<Long> findActiveTripIdsByUser(Long userId);
 }

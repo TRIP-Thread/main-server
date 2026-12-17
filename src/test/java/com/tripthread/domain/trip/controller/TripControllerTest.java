@@ -1,7 +1,10 @@
 package com.tripthread.domain.trip.controller;
 
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +83,17 @@ class TripControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
         verifyNoInteractions(tripService);
+    }
+
+    @Test
+    void leavesTripAsAuthenticatedUserAndReturnsNullData() throws Exception {
+        mockMvc.perform(delete(TRIPS_URL + "/{tripId}/members/me", 17L)
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+
+        verify(tripService).leaveTrip(17L, USER_ID);
     }
 
     @Test

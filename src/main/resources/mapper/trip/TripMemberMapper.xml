@@ -30,4 +30,31 @@
               AND left_at IS NULL
         )
     </select>
+
+    <update id="markLeft">
+        UPDATE trip_members
+        SET left_at = CURRENT_TIMESTAMP
+        WHERE trip_id = #{tripId}
+          AND user_id = #{userId}
+          AND left_at IS NULL
+    </update>
+
+    <select id="findAnyActiveMemberForUpdate" resultType="long">
+        SELECT user_id
+        FROM trip_members
+        WHERE trip_id = #{tripId}
+          AND left_at IS NULL
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="findActiveTripIdsByUser" resultType="long">
+        SELECT m.trip_id
+        FROM trip_members m
+        JOIN trips t ON t.id = m.trip_id
+        WHERE m.user_id = #{userId}
+          AND m.left_at IS NULL
+          AND t.deleted_at IS NULL
+        ORDER BY m.trip_id
+    </select>
 </mapper>

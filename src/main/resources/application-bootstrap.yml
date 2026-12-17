@@ -1,0 +1,21 @@
+server:
+  address: 127.0.0.1
+  port: 0
+
+spring:
+  devtools:
+    restart:
+      enabled: false
+
+app:
+  bootstrap:
+    places:
+      region-code: "50"
+      city-code: "130"
+      region: 제주특별자치도 서귀포시
+      types: ["12", "39"]
+      page-size: 100
+      interval: 300ms
+      connect-timeout: 5s
+      request-timeout: 10s
+      retries: 2

@@ -1,5 +1,6 @@
 package com.tripthread.global.config;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,6 +9,7 @@ import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
+import com.tripthread.domain.trip.mapper.TripListMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.domain.user.mapper.UserMapper;
@@ -27,7 +29,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ActiveProfiles("test")
 @MockitoBean(types = {
         EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
-        PlaceSeedMapper.class, TripMapper.class, TripMemberMapper.class,
+        PlaceSeedMapper.class, TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class
 })
 class OpenApiSecurityTest {
@@ -59,6 +61,10 @@ class OpenApiSecurityTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("TRIP Thread 백엔드 API"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips'].get.summary").value("여행방 목록 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips'].get.parameters[*].name")
+                        .value(containsInAnyOrder("page", "size", "placeId")))
+                .andExpect(jsonPath("$.paths['/api/v1/trips'].get.requestBody").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].post.summary").value("여행방 생성"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].post.tags[0]").value("여행방"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/members/me'].delete.summary").value("여행방 나가기"))

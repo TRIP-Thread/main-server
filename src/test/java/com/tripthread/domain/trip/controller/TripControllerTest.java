@@ -13,13 +13,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
 import com.tripthread.domain.trip.dto.response.TripDetailResponse;
+import com.tripthread.domain.trip.dto.response.TripListItem;
 import com.tripthread.domain.trip.service.TripDetailService;
+import com.tripthread.domain.trip.service.TripListService;
 import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.CorsProperties;
 import com.tripthread.global.config.SecurityConfig;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import com.tripthread.global.response.PageResponse;
 import com.tripthread.global.security.CustomAccessDeniedHandler;
 import com.tripthread.global.security.CustomAuthenticationEntryPoint;
 import com.tripthread.global.security.JwtAuthenticationFilter;
@@ -68,6 +71,40 @@ class TripControllerTest {
 
     @MockitoBean
     private TripDetailService tripDetailService;
+
+    @MockitoBean
+    private TripListService tripListService;
+
+    @Test
+    void listsTripsWithDefaultsAndOmitsRegistrationWhenPlaceWasNotRequested() throws Exception {
+        LocalDate date = LocalDate.of(2026, 12, 18);
+        var item = new TripListItem(17L, "제주 여행", date, date, 1, 0, null, 0, null);
+        when(tripListService.findTrips(USER_ID, 0, 20, null)).thenReturn(PageResponse.of(List.of(item), 0, 20, 1));
+
+        mockMvc.perform(get(TRIPS_URL).header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].tripId").value(17))
+                .andExpect(jsonPath("$.data.items[0].lastMessage").value(nullValue()))
+                .andExpect(jsonPath("$.data.items[0].selectedPlaceRegistration").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(20));
+    }
+
+    @Test
+    void rejectsMalformedListQueryBeforeCallingService() throws Exception {
+        mockMvc.perform(get(TRIPS_URL).param("placeId", "text").header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(tripListService);
+    }
+
+    @Test
+    void requiresAuthenticationForTripList() throws Exception {
+        mockMvc.perform(get(TRIPS_URL))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+        verifyNoInteractions(tripListService);
+    }
 
     @Test
     void returnsCreatedUsingAuthenticatedUserAndTrimmedTitle() throws Exception {

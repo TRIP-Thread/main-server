@@ -99,6 +99,22 @@ $limit = 5
 .\mvnw.cmd -B test
 ```
 
+## 여행방 목록 MySQL 통합 테스트
+
+`TripListMySqlIntegrationTest`는 초대 수락, 이탈, 재입장 전후의 목록과 최근 메시지 및 읽지 않은 수를 검증합니다.
+`trip_list_it_*` 전용 스키마에 검증 데이터를 생성합니다. [스키마 DDL](src/main/resources/db/schema.sql)을 적용할 때 앞부분의
+`CREATE DATABASE`와 `USE`에 있는 스키마명을 테스트 스키마명으로 바꾼 SQL을 사용합니다.
+
+아래 변수에 테스트 DB 접속 정보를 설정한 뒤 실행합니다. `TRIP_LIST_IT_DB_URL`에 해당 스키마를 가리키는
+MySQL JDBC URL이 설정돼 있을 때만 이 테스트가 실행됩니다.
+
+```powershell
+$env:TRIP_LIST_IT_DB_URL = 'jdbc:mysql://127.0.0.1:3306/trip_list_it_local?serverTimezone=Asia/Seoul'
+$env:TRIP_LIST_IT_DB_USERNAME = '<테스트 DB 사용자>'
+$env:TRIP_LIST_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
+.\mvnw.cmd -B "-Dtest=TripListMySqlIntegrationTest" test
+```
+
 ## Documentation (SSOT)
 
 - 협업 규칙 및 Git 컨벤션: [`TRIP-Thread/.github/CONTRIBUTION.md`](https://github.com/TRIP-Thread/.github/blob/main/CONTRIBUTION.md)

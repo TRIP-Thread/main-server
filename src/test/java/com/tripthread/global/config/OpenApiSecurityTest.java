@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
+import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
 import com.tripthread.domain.trip.mapper.TripListMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
@@ -29,7 +30,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ActiveProfiles("test")
 @MockitoBean(types = {
         EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
-        PlaceSeedMapper.class, TripListMapper.class, TripMapper.class, TripMemberMapper.class,
+        PlanPlaceMapper.class, PlaceSeedMapper.class, TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class
 })
 class OpenApiSecurityTest {
@@ -52,6 +53,10 @@ class OpenApiSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.schemas.CreateTripRequest.properties.title.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.CreateTripRequest.properties.startDate.format").value("date"))
+                .andExpect(jsonPath("$.components.schemas.UpdateTripPeriodRequest.properties.startDate.format")
+                        .value("date"))
+                .andExpect(jsonPath("$.components.schemas.UpdateTripPeriodRequest.properties.expectedVersion.type")
+                        .value("integer"))
                 .andExpect(jsonPath("$.components.schemas.CreateInvitationRequest.properties.inviteeUserId.type")
                         .value("integer"));
     }
@@ -66,6 +71,7 @@ class OpenApiSecurityTest {
                         .value(containsInAnyOrder("page", "size", "placeId")))
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].get.requestBody").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].post.summary").value("여행방 생성"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/period'].patch.summary").value("여행 기간 변경"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips'].post.tags[0]").value("여행방"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/members/me'].delete.summary").value("여행방 나가기"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/members/me'].delete.requestBody").doesNotExist())

@@ -1,14 +1,19 @@
 package com.tripthread.domain.trip.service;
 
+import com.tripthread.domain.plan.service.PlanPlaceService;
 import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
+import com.tripthread.domain.trip.dto.request.UpdateTripPeriodRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
+import com.tripthread.domain.trip.dto.response.UpdateTripPeriodResponse;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,13 +29,12 @@ public class TripServiceImpl implements TripService {
     private final TripMapper tripMapper;
     private final TripMemberMapper tripMemberMapper;
     private final TripDepartureCoordinator departureCoordinator;
+    private final PlanPlaceService planPlaceService;
 
     @Override
     @Transactional
     public CreateTripResponse createTrip(Long userId, CreateTripRequest request) {
-        if (request.endDate().isBefore(request.startDate())) {
-            throw new BusinessException(ErrorCode.TRIP_INVALID_DATE_RANGE);
-        }
+        validateDateRange(request.startDate(), request.endDate());
 
         Trip trip = Trip.builder()
                 .title(request.title())
@@ -41,6 +45,29 @@ public class TripServiceImpl implements TripService {
         tripMapper.insert(trip);
         tripMemberMapper.insert(trip.getId(), userId);
         return CreateTripResponse.from(trip);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UpdateTripPeriodResponse updateTripPeriod(Long tripId, Long userId, UpdateTripPeriodRequest request) {
+        validateDateRange(request.startDate(), request.endDate());
+        Trip trip = requireActiveMemberForUpdate(tripId, userId);
+        long expectedVersion = request.expectedVersion();
+        int updated = tripMapper.updatePeriodIfVersionMatches(
+                tripId, request.startDate(), request.endDate(), expectedVersion
+        );
+        if (updated == 0) {
+            throw new BusinessException(ErrorCode.PLAN_VERSION_CONFLICT,
+                    Map.of("currentVersion", trip.getPlanningVersion()));
+        }
+
+        long totalDays = Trip.countDays(request.startDate(), request.endDate());
+        if (totalDays < trip.getTotalDays()) {
+            planPlaceService.movePlacesOutsidePeriodToCandidates(tripId, totalDays);
+        }
+        return new UpdateTripPeriodResponse(
+                tripId, request.startDate(), request.endDate(), totalDays, expectedVersion + 1
+        );
     }
 
     @Override
@@ -126,5 +153,11 @@ public class TripServiceImpl implements TripService {
             throw new BusinessException(ErrorCode.TRIP_FORBIDDEN);
         }
         return trip;
+    }
+
+    private static void validateDateRange(LocalDate startDate, LocalDate endDate) {
+        if (endDate.isBefore(startDate)) {
+            throw new BusinessException(ErrorCode.TRIP_INVALID_DATE_RANGE);
+        }
     }
 }

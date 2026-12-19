@@ -1,9 +1,11 @@
 package com.tripthread.domain.trip.controller;
 
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
+import com.tripthread.domain.trip.dto.request.UpdateTripPeriodRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
 import com.tripthread.domain.trip.dto.response.TripDetailResponse;
 import com.tripthread.domain.trip.dto.response.TripListItem;
+import com.tripthread.domain.trip.dto.response.UpdateTripPeriodResponse;
 import com.tripthread.domain.trip.service.TripDetailService;
 import com.tripthread.domain.trip.service.TripListService;
 import com.tripthread.domain.trip.service.TripService;
@@ -19,6 +21,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -67,6 +70,19 @@ public class TripController {
             @PathVariable Long tripId
     ) {
         return ApiResponse.ok(tripDetailService.getTripDetail(tripId, principal.userId()));
+    }
+
+    @PatchMapping("/{tripId}/period")
+    @Operation(
+            summary = "여행 기간 변경",
+            description = "일정 버전을 확인하고 여행 기간을 변경합니다. 기간을 벗어난 DAY의 장소는 후보지로 옮깁니다."
+    )
+    public ApiResponse<UpdateTripPeriodResponse> updateTripPeriod(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @Valid @RequestBody UpdateTripPeriodRequest request
+    ) {
+        return ApiResponse.ok(tripService.updateTripPeriod(tripId, principal.userId(), request));
     }
 
     @DeleteMapping("/{tripId}/members/me")

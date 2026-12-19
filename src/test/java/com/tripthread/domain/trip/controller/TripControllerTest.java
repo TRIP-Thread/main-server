@@ -6,14 +6,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
+import com.tripthread.domain.trip.dto.request.UpdateTripPeriodRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
 import com.tripthread.domain.trip.dto.response.TripDetailResponse;
 import com.tripthread.domain.trip.dto.response.TripListItem;
+import com.tripthread.domain.trip.dto.response.UpdateTripPeriodResponse;
 import com.tripthread.domain.trip.service.TripDetailService;
 import com.tripthread.domain.trip.service.TripListService;
 import com.tripthread.domain.trip.service.TripService;
@@ -31,6 +34,7 @@ import com.tripthread.global.security.JwtTokenProvider;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -56,8 +60,12 @@ class TripControllerTest {
 
     private static final long USER_ID = 7L;
     private static final String TRIPS_URL = "/api/v1/trips";
+    private static final String PERIOD_URL = TRIPS_URL + "/{tripId}/period";
     private static final String VALID_BODY = """
             {"title":"  제주 여행  ","startDate":"2026-12-18","endDate":"2026-12-20"}
+            """;
+    private static final String PERIOD_BODY = """
+            {"startDate":"2026-12-18","endDate":"2026-12-19","expectedVersion":4}
             """;
 
     @Autowired
@@ -104,6 +112,73 @@ class TripControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
         verifyNoInteractions(tripListService);
+    }
+
+    @Test
+    void updatesTripPeriodAsAuthenticatedMember() throws Exception {
+        LocalDate startDate = LocalDate.of(2026, 12, 18);
+        LocalDate endDate = startDate.plusDays(1);
+        var request = new UpdateTripPeriodRequest(startDate, endDate, 4L);
+        when(tripService.updateTripPeriod(17L, USER_ID, request))
+                .thenReturn(new UpdateTripPeriodResponse(17L, startDate, endDate, 2, 5));
+
+        mockMvc.perform(patch(PERIOD_URL, 17L).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(PERIOD_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tripId").value(17))
+                .andExpect(jsonPath("$.data.startDate").value("2026-12-18"))
+                .andExpect(jsonPath("$.data.endDate").value("2026-12-19"))
+                .andExpect(jsonPath("$.data.totalDays").value(2))
+                .andExpect(jsonPath("$.data.planningVersion").value(5));
+    }
+
+    @Test
+    void returnsCurrentVersionOnPeriodConflict() throws Exception {
+        var request = new UpdateTripPeriodRequest(LocalDate.of(2026, 12, 18), LocalDate.of(2026, 12, 19), 4L);
+        when(tripService.updateTripPeriod(17L, USER_ID, request))
+                .thenThrow(new BusinessException(ErrorCode.PLAN_VERSION_CONFLICT, Map.of("currentVersion", 5L)));
+
+        mockMvc.perform(patch(PERIOD_URL, 17L).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(PERIOD_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PLAN_VERSION_CONFLICT"))
+                .andExpect(jsonPath("$.details.currentVersion").value(5));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"4\"", "4.5", "9223372036854775808"})
+    void rejectsWrongPeriodVersionType(String version) throws Exception {
+        mockMvc.perform(patch(PERIOD_URL, 17L).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PERIOD_BODY.replace("\"expectedVersion\":4", "\"expectedVersion\":" + version)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(tripService);
+    }
+
+    @Test
+    void rejectsInvalidPeriodDate() throws Exception {
+        mockMvc.perform(patch(PERIOD_URL, 17L).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PERIOD_BODY.replace("2026-12-19", "2026-02-30")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(tripService);
+    }
+
+    @Test
+    void rejectsMissingOrNegativePeriodVersion() throws Exception {
+        mockMvc.perform(patch(PERIOD_URL, 17L).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PERIOD_BODY.replace(",\"expectedVersion\":4", "")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        mockMvc.perform(patch(PERIOD_URL, 17L).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PERIOD_BODY.replace("\"expectedVersion\":4", "\"expectedVersion\":-1")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        verifyNoInteractions(tripService);
     }
 
     @Test

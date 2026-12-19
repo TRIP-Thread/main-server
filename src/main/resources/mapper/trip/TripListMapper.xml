@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.trip.mapper.TripListMapper">
+
+    <resultMap id="tripListRow" type="com.tripthread.domain.trip.mapper.TripListRow">
+        <constructor>
+            <idArg column="trip_id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="start_date" javaType="java.time.LocalDate"/>
+            <arg column="end_date" javaType="java.time.LocalDate"/>
+            <arg column="member_count" javaType="_int"/>
+            <arg column="planning_version" javaType="_long"/>
+            <arg column="message_id" javaType="java.lang.Long"/>
+            <arg column="message_type" javaType="java.lang.String"/>
+            <arg column="message_content" javaType="java.lang.String"/>
+            <arg column="message_created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="unread_count" javaType="_long"/>
+            <arg column="registered_place_id" javaType="java.lang.Long"/>
+            <arg column="day_number" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="activeTrips">
+        FROM trip_members membership
+        JOIN trips trip ON trip.id = membership.trip_id
+        JOIN users viewer ON viewer.id = membership.user_id
+        WHERE membership.user_id = #{userId}
+          AND membership.left_at IS NULL
+          AND trip.deleted_at IS NULL
+          AND viewer.deleted_at IS NULL
+    </sql>
+
+    <select id="existsPlace" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM places WHERE id = #{placeId})
+    </select>
+
+    <select id="countActiveTrips" resultType="long">
+        SELECT COUNT(*)
+        <include refid="activeTrips"/>
+    </select>
+
+    <select id="selectActiveTripPage" resultMap="tripListRow">
+        WITH active_trips AS (
+            SELECT trip.id AS trip_id, trip.title, trip.start_date, trip.end_date, trip.planning_version,
+                   trip.created_at, membership.joined_after_message_id, membership.last_read_message_id
+            <include refid="activeTrips"/>
+        ),
+        trip_page AS (
+            SELECT active.*, recent.id AS message_id, recent.message_type, recent.content AS message_content,
+                   recent.created_at AS message_created_at, COALESCE(recent.created_at, active.created_at) AS activity_at
+            FROM active_trips active
+            LEFT JOIN chat_messages recent ON recent.id = (
+                SELECT message.id
+                FROM chat_messages message
+                WHERE message.trip_id = active.trip_id
+                  AND (active.joined_after_message_id IS NULL OR message.id &gt; active.joined_after_message_id)
+                ORDER BY message.created_at DESC, message.id DESC
+                LIMIT 1
+            )
+            ORDER BY activity_at DESC, active.trip_id DESC
+            LIMIT #{size} OFFSET #{offset}
+        )
+        SELECT page.trip_id, page.title, page.start_date, page.end_date, page.planning_version,
+               page.message_id, page.message_type, page.message_content, page.message_created_at,
+               (SELECT COUNT(*)
+                FROM trip_members participant
+                JOIN users account ON account.id = participant.user_id
+                WHERE participant.trip_id = page.trip_id
+                  AND participant.left_at IS NULL
+                  AND account.deleted_at IS NULL
+               ) AS member_count,
+               (SELECT COUNT(*)
+                FROM chat_messages message
+                WHERE message.trip_id = page.trip_id
+                  AND message.sender_user_id != #{userId}
+                  AND (page.joined_after_message_id IS NULL OR message.id &gt; page.joined_after_message_id)
+                  AND (page.last_read_message_id IS NULL OR message.id &gt; page.last_read_message_id)
+               ) AS unread_count,
+               registration.place_id AS registered_place_id, registration.day_number
+        FROM trip_page page
+        LEFT JOIN trip_plan_places registration ON registration.trip_id = page.trip_id
+                                               AND registration.place_id = #{placeId,jdbcType=BIGINT}
+        ORDER BY page.activity_at DESC, page.trip_id DESC
+    </select>
+</mapper>

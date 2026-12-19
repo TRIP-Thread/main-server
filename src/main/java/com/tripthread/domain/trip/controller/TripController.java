@@ -3,9 +3,12 @@ package com.tripthread.domain.trip.controller;
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
 import com.tripthread.domain.trip.dto.response.TripDetailResponse;
+import com.tripthread.domain.trip.dto.response.TripListItem;
 import com.tripthread.domain.trip.service.TripDetailService;
+import com.tripthread.domain.trip.service.TripListService;
 import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.global.response.ApiResponse;
+import com.tripthread.global.response.PageResponse;
 import com.tripthread.global.security.AuthPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -30,6 +34,21 @@ public class TripController {
 
     private final TripService tripService;
     private final TripDetailService tripDetailService;
+    private final TripListService tripListService;
+
+    @GetMapping
+    @Operation(
+            summary = "여행방 목록 조회",
+            description = "내 여행방을 조회합니다. page는 0 이상, size는 1~50입니다. placeId를 보내면 방별 장소 등록 상태를 반환합니다."
+    )
+    public ApiResponse<PageResponse<TripListItem>> getTripList(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "placeId", required = false) Long placeId
+    ) {
+        return ApiResponse.ok(tripListService.findTrips(principal.userId(), page, size, placeId));
+    }
 
     @PostMapping
     @Operation(summary = "여행방 생성", description = "여행명과 기간을 받아 여행방을 만들고 요청자를 첫 멤버로 등록합니다.")

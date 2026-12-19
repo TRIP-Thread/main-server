@@ -6,6 +6,8 @@ import tools.jackson.databind.JsonNode;
 
 final class TripRequestJson {
 
+    private static final LocalDate YEAR_ZERO_LEAP_DAY = LocalDate.of(0, 2, 29);
+
     private TripRequestJson() {
     }
 
@@ -17,7 +19,11 @@ final class TripRequestJson {
         if (text.length() != 10) {
             throw new IllegalArgumentException("Trip dates must use YYYY-MM-DD format");
         }
-        return LocalDate.parse(text, DateTimeFormatter.ISO_LOCAL_DATE);
+        LocalDate date = LocalDate.parse(text, DateTimeFormatter.ISO_LOCAL_DATE);
+        if (YEAR_ZERO_LEAP_DAY.equals(date)) {
+            throw new IllegalArgumentException("MySQL DATE does not support February 29 in year 0000");
+        }
+        return date;
     }
 
     static String readText(JsonNode value) {

@@ -156,11 +156,12 @@ class TripControllerTest {
         verifyNoInteractions(tripService);
     }
 
-    @Test
-    void rejectsInvalidPeriodDate() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-02-30", "0000-02-29"})
+    void rejectsInvalidPeriodDate(String endDate) throws Exception {
         mockMvc.perform(patch(PERIOD_URL, 17L).header(HttpHeaders.AUTHORIZATION, authorization())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(PERIOD_BODY.replace("2026-12-19", "2026-02-30")))
+                        .content(PERIOD_BODY.replace("2026-12-19", endDate)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
         verifyNoInteractions(tripService);
@@ -272,7 +273,7 @@ class TripControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"2026-02-30\"", "[2026,12,18]"})
+    @ValueSource(strings = {"\"2026-02-30\"", "\"0000-02-29\"", "[2026,12,18]"})
     void rejectsInvalidCalendarDate(String startDate) throws Exception {
         mockMvc.perform(post(TRIPS_URL)
                         .header(HttpHeaders.AUTHORIZATION, authorization())

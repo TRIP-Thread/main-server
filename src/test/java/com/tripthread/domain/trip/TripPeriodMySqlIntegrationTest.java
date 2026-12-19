@@ -4,6 +4,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -77,6 +78,33 @@ class TripPeriodMySqlIntegrationTest {
     @BeforeEach
     void requireDisposableSchema() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).matches("trip_period_it_[a-z0-9_]+");
+    }
+
+    @Test
+    void rejectsYearZeroLeapDayBeforeWritingTripDates() throws Exception {
+        TripFixture trip = createTrip();
+        LocalDate invalidDate = LocalDate.of(0, 2, 29);
+        mockMvc.perform(post("/api/v1/trips")
+                        .header(HttpHeaders.AUTHORIZATION, trip.owner().authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"Invalid date", "startDate":"0000-02-29", "endDate":"0000-02-29"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM trips WHERE created_by_user_id = ?",
+                Long.class, trip.owner().userId())).isEqualTo(1);
+
+        updatePeriod(trip.tripId(), trip.owner(), invalidDate, invalidDate, 0)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        assertThat(period(trip.tripId())).isEqualTo(new Period(START_DATE, END_DATE, 0));
+
+        LocalDate validDate = LocalDate.of(1000, 1, 1);
+        updatePeriod(trip.tripId(), trip.owner(), validDate, validDate, 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.planningVersion").value(1));
+        assertThat(period(trip.tripId())).isEqualTo(new Period(validDate, validDate, 1));
     }
 
     @Test

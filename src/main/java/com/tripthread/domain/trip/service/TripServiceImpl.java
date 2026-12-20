@@ -9,6 +9,7 @@ import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -105,6 +106,17 @@ public class TripServiceImpl implements TripService {
     @Override
     public boolean isActiveMember(Long tripId, Long userId) {
         return tripMemberMapper.existsActiveMember(tripId, userId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long incrementPlanningVersion(Trip lockedTrip, long expectedVersion) {
+        if (tripMapper.incrementPlanningVersionIfMatches(lockedTrip.getId(), expectedVersion) == 0) {
+            throw new BusinessException(
+                    ErrorCode.PLAN_VERSION_CONFLICT, Map.of("currentVersion", lockedTrip.getPlanningVersion())
+            );
+        }
+        return expectedVersion + 1;
     }
 
     private boolean markMemberLeft(Long tripId, Long userId) {

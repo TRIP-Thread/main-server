@@ -23,4 +23,20 @@
         WHERE placement.trip_id = #{tripId}
         ORDER BY placement.day_number, placement.visit_order, placement.id
     </select>
+
+    <select id="existsPlace" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM places WHERE id = #{placeId})
+    </select>
+
+    <select id="nextVisitOrder" resultType="int">
+        SELECT COALESCE(MAX(visit_order), 0) + 1
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId}
+          AND day_number = #{dayNumber}
+    </select>
+
+    <insert id="insertPlace">
+        INSERT INTO trip_plan_places (trip_id, place_id, day_number, visit_order, added_by_user_id)
+        VALUES (#{tripId}, #{placeId}, #{dayNumber,jdbcType=INTEGER}, #{visitOrder,jdbcType=INTEGER}, #{userId})
+    </insert>
 </mapper>

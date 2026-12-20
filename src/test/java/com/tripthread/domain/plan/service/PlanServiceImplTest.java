@@ -3,8 +3,11 @@ package com.tripthread.domain.plan.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
 import com.tripthread.domain.plan.dto.response.PlanPlace;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
@@ -66,6 +69,37 @@ class PlanServiceImplTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.TRIP_FORBIDDEN));
         verifyNoInteractions(planScheduleMapper);
+    }
+
+    @Test
+    void checksVersionBeforeCheckingDayOrPlaceState() {
+        var trip = Trip.builder().id(TRIP_ID).startDate(START_DATE).endDate(START_DATE).planningVersion(4).build();
+        when(tripService.requireActiveMemberForUpdate(TRIP_ID, USER_ID)).thenReturn(trip);
+        when(tripService.incrementPlanningVersion(trip, 3))
+                .thenThrow(new BusinessException(ErrorCode.PLAN_VERSION_CONFLICT));
+
+        assertThatThrownBy(() -> planService.addPlace(TRIP_ID, USER_ID, new AddPlanPlaceRequest(9L, 99L, 3L)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAN_VERSION_CONFLICT));
+        verifyNoInteractions(planScheduleMapper);
+    }
+
+    @Test
+    void appendsPlaceToDayAfterLockingTripAndComparingVersion() {
+        var trip = Trip.builder().id(TRIP_ID).startDate(START_DATE).endDate(START_DATE.plusDays(1)).build();
+        when(tripService.requireActiveMemberForUpdate(TRIP_ID, USER_ID)).thenReturn(trip);
+        when(tripService.incrementPlanningVersion(trip, 0)).thenReturn(1L);
+        when(planScheduleMapper.existsPlace(9L)).thenReturn(true);
+        when(planScheduleMapper.nextVisitOrder(TRIP_ID, 2)).thenReturn(3);
+
+        assertThat(planService.addPlace(TRIP_ID, USER_ID, new AddPlanPlaceRequest(9L, 2L, 0L)))
+                .isEqualTo(new AddPlanPlaceResponse(9L, AddPlanPlaceResponse.Status.DAY, 2, 3, 1));
+        var order = inOrder(tripService, planScheduleMapper);
+        order.verify(tripService).requireActiveMemberForUpdate(TRIP_ID, USER_ID);
+        order.verify(tripService).incrementPlanningVersion(trip, 0);
+        order.verify(planScheduleMapper).existsPlace(9L);
+        order.verify(planScheduleMapper).nextVisitOrder(TRIP_ID, 2);
+        order.verify(planScheduleMapper).insertPlace(TRIP_ID, 9L, 2, 3, USER_ID);
     }
 
     private static PlanPlace place(long id, Integer dayNumber, Integer visitOrder) {

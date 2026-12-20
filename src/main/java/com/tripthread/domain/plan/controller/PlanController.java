@@ -1,15 +1,22 @@
 package com.tripthread.domain.plan.controller;
 
+import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
 import com.tripthread.domain.plan.service.PlanService;
 import com.tripthread.global.response.ApiResponse;
 import com.tripthread.global.security.AuthPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,5 +35,16 @@ public class PlanController {
             @PathVariable Long tripId
     ) {
         return ApiResponse.ok(planService.getPlan(tripId, principal.userId()));
+    }
+
+    @PostMapping("/places")
+    @Operation(summary = "공동 일정 장소 추가", description = "미등록 장소를 후보지 또는 지정 DAY의 마지막에 추가합니다.")
+    public ResponseEntity<ApiResponse<AddPlanPlaceResponse>> addPlace(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @Valid @RequestBody AddPlanPlaceRequest request
+    ) {
+        AddPlanPlaceResponse response = planService.addPlace(tripId, principal.userId(), request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(response));
     }
 }

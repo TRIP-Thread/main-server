@@ -30,4 +30,7 @@ public interface TripService {
     void activateInvitedMember(Long tripId, Long userId, LocalDateTime joinedAt);
 
     boolean isActiveMember(Long tripId, Long userId);
+
+    /** Compares and advances the schedule version while the caller holds the active trip row lock. */
+    long incrementPlanningVersion(Trip lockedTrip, long expectedVersion);
 }

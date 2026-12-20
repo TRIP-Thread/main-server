@@ -42,10 +42,14 @@ class OpenApiSecurityTest {
     private PlanScheduleMapper planScheduleMapper;
 
     @Test
-    void publishesPlanReadOperation() throws Exception {
+    void publishesPlanOperations() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/plan'].get.summary").value("공동 일정 조회"));
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/plan'].get.summary").value("공동 일정 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/plan/places'].post.summary")
+                        .value("공동 일정 장소 추가"))
+                .andExpect(jsonPath("$.components.schemas.AddPlanPlaceRequest.properties.expectedVersion.type")
+                        .value("integer"));
     }
 
     @Test

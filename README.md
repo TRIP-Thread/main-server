@@ -53,6 +53,20 @@ JWT 서명 키는 32바이트 이상으로 만들어 로컬 설정의 `app.jwt.s
 - **Swagger UI** (로컬 프로파일): `http://localhost:8080/swagger-ui.html`
 - **Health Check**: `GET http://localhost:8080/api/v1/health`
 
+## 공동 일정 MySQL 통합 테스트
+
+`PlanMySqlIntegrationTest`는 공동 일정 조회, 후보지·DAY 추가, 동시 수정 충돌과 실패 시 롤백을 검증합니다.
+테스트 전용 `plan_it_*` 스키마에 [스키마 DDL](src/main/resources/db/schema.sql)을 적용합니다.
+적용할 때 `CREATE DATABASE`와 `USE`의 스키마명을 테스트 스키마명으로 바꿉니다.
+`PLAN_IT_DB_URL`이 해당 스키마를 가리킬 때만 이 테스트가 실행됩니다.
+
+```powershell
+$env:PLAN_IT_DB_URL = 'jdbc:mysql://127.0.0.1:3306/plan_it_local?serverTimezone=Asia/Seoul'
+$env:PLAN_IT_DB_USERNAME = '<테스트 DB 사용자>'
+$env:PLAN_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
+.\mvnw.cmd -B "-Dtest=PlanMySqlIntegrationTest" test
+```
+
 ## 서귀포시 초기 장소 구축
 
 일반 기동에서는 수집기가 등록되지 않습니다. Java 21과 로컬 JWT 설정을 준비하고

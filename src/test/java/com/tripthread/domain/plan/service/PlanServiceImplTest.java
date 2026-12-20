@@ -2,8 +2,8 @@ package com.tripthread.domain.plan.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
@@ -58,6 +58,24 @@ class PlanServiceImplTest {
                         new PlanResponse.Day(3, endDate, List.of())
                 )
         ));
+    }
+
+    @Test
+    void buildsDaysOnAccessWithoutRetainingObjectsForEmptyDays() {
+        LocalDate endDate = START_DATE.plusDays(365);
+        var trip = Trip.builder().id(TRIP_ID).startDate(START_DATE).endDate(endDate).build();
+        var lastVisit = place(32L, 366, 1);
+        when(tripService.requireActiveMember(TRIP_ID, USER_ID)).thenReturn(trip);
+        when(planScheduleMapper.selectPlaces(TRIP_ID)).thenReturn(List.of(lastVisit));
+
+        PlanResponse plan = planService.getPlan(TRIP_ID, USER_ID);
+        List<PlanResponse.Day> days = plan.days();
+        PlanResponse.Day first = days.getFirst();
+        assertThat(plan.totalDays()).isEqualTo(366);
+        assertThat(days).hasSize(366);
+        assertThat(first).isEqualTo(new PlanResponse.Day(1, START_DATE, List.of()));
+        assertThat(days.getFirst()).isEqualTo(first).isNotSameAs(first);
+        assertThat(days.getLast()).isEqualTo(new PlanResponse.Day(366, endDate, List.of(lastVisit)));
     }
 
     @Test

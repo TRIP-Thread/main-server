@@ -2,13 +2,17 @@ package com.tripthread.domain.trip.service;
 
 import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
+import com.tripthread.domain.trip.dto.request.UpdateTripPeriodRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
+import com.tripthread.domain.trip.dto.response.UpdateTripPeriodResponse;
 import java.time.LocalDateTime;
 import java.util.function.Supplier;
 
 public interface TripService {
 
     CreateTripResponse createTrip(Long userId, CreateTripRequest request);
+
+    UpdateTripPeriodResponse updateTripPeriod(Long tripId, Long userId, UpdateTripPeriodRequest request);
 
     void leaveTrip(Long tripId, Long userId);
 

@@ -11,9 +11,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.plan.service.PlanPlaceService;
 import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.dto.request.CreateTripRequest;
+import com.tripthread.domain.trip.dto.request.UpdateTripPeriodRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
+import com.tripthread.domain.trip.dto.response.UpdateTripPeriodResponse;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.global.error.BusinessException;
@@ -43,6 +46,9 @@ class TripServiceImplTest {
 
     @Mock
     private TripDepartureCoordinator departureCoordinator;
+
+    @Mock
+    private PlanPlaceService planPlaceService;
 
     @InjectMocks
     private TripServiceImpl tripService;
@@ -74,6 +80,62 @@ class TripServiceImplTest {
                 .isInstanceOfSatisfying(BusinessException.class, exception ->
                         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TRIP_INVALID_DATE_RANGE));
         verifyNoInteractions(tripMapper, tripMemberMapper);
+    }
+
+    @Test
+    void shortensPeriodAfterLockingRoomAndCheckingVersion() {
+        LocalDate newEndDate = TRIP_DATE.plusDays(1);
+        stubPeriodTrip();
+        when(tripMapper.updatePeriodIfVersionMatches(TRIP_ID, TRIP_DATE, newEndDate, 4)).thenReturn(1);
+
+        var result = tripService.updateTripPeriod(
+                TRIP_ID, USER_ID, new UpdateTripPeriodRequest(TRIP_DATE, newEndDate, 4L)
+        );
+
+        assertThat(result).isEqualTo(new UpdateTripPeriodResponse(TRIP_ID, TRIP_DATE, newEndDate, 2, 5));
+        InOrder order = inOrder(tripMapper, tripMemberMapper, planPlaceService);
+        order.verify(tripMapper).findActiveByIdForUpdate(TRIP_ID);
+        order.verify(tripMemberMapper).existsActiveMember(TRIP_ID, USER_ID);
+        order.verify(tripMapper).updatePeriodIfVersionMatches(TRIP_ID, TRIP_DATE, newEndDate, 4);
+        order.verify(planPlaceService).movePlacesOutsidePeriodToCandidates(TRIP_ID, 2);
+    }
+
+    @Test
+    void extendsPeriodWithoutMovingPlanPlaces() {
+        LocalDate newEndDate = TRIP_DATE.plusDays(3);
+        stubPeriodTrip();
+        when(tripMapper.updatePeriodIfVersionMatches(TRIP_ID, TRIP_DATE, newEndDate, 4)).thenReturn(1);
+
+        var result = tripService.updateTripPeriod(
+                TRIP_ID, USER_ID, new UpdateTripPeriodRequest(TRIP_DATE, newEndDate, 4L)
+        );
+
+        assertThat(result).isEqualTo(new UpdateTripPeriodResponse(TRIP_ID, TRIP_DATE, newEndDate, 4, 5));
+        verifyNoInteractions(planPlaceService);
+    }
+
+    @Test
+    void reportsVersionFromLockedTripWithoutMovingPlanPlacesWhenVersionDoesNotMatch() {
+        stubPeriodTrip();
+        var request = new UpdateTripPeriodRequest(TRIP_DATE, TRIP_DATE, 3L);
+
+        assertThatThrownBy(() -> tripService.updateTripPeriod(TRIP_ID, USER_ID, request))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.PLAN_VERSION_CONFLICT);
+                    assertThat(exception.getDetails()).containsEntry("currentVersion", 4L);
+                });
+        verify(tripMapper).updatePeriodIfVersionMatches(TRIP_ID, TRIP_DATE, TRIP_DATE, 3);
+        verifyNoInteractions(planPlaceService);
+    }
+
+    @Test
+    void rejectsReversedPeriodBeforeReadingOrUpdatingTrip() {
+        var request = new UpdateTripPeriodRequest(TRIP_DATE, TRIP_DATE.minusDays(1), 4L);
+
+        assertThatThrownBy(() -> tripService.updateTripPeriod(TRIP_ID, USER_ID, request))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TRIP_INVALID_DATE_RANGE));
+        verifyNoInteractions(tripMapper, tripMemberMapper, planPlaceService);
     }
 
     @Test
@@ -148,5 +210,15 @@ class TripServiceImplTest {
         when(tripMapper.findActiveByIdForUpdate(TRIP_ID)).thenReturn(Trip.builder().id(TRIP_ID).build());
         when(tripMemberMapper.existsActiveMember(TRIP_ID, USER_ID)).thenReturn(true);
         when(tripMemberMapper.markLeft(TRIP_ID, USER_ID)).thenReturn(1);
+    }
+
+    private void stubPeriodTrip() {
+        when(tripMapper.findActiveByIdForUpdate(TRIP_ID)).thenReturn(Trip.builder()
+                .id(TRIP_ID)
+                .startDate(TRIP_DATE)
+                .endDate(TRIP_DATE.plusDays(2))
+                .planningVersion(4)
+                .build());
+        when(tripMemberMapper.existsActiveMember(TRIP_ID, USER_ID)).thenReturn(true);
     }
 }

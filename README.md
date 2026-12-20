@@ -115,6 +115,19 @@ $env:TRIP_LIST_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
 .\mvnw.cmd -B "-Dtest=TripListMySqlIntegrationTest" test
 ```
 
+## 여행 기간 변경 MySQL 통합 테스트
+
+`TripPeriodMySqlIntegrationTest`는 기간 단축 시 후보지 이동, 같은 버전의 동시 수정 충돌, 기간·장소·버전의 롤백을 검증합니다.
+위 목록 테스트와 같은 방법으로 [스키마 DDL](src/main/resources/db/schema.sql)을 `trip_period_it_*` 전용 스키마에 적용합니다.
+`TRIP_PERIOD_IT_DB_URL`이 해당 스키마를 가리킬 때만 테스트가 실행됩니다.
+
+```powershell
+$env:TRIP_PERIOD_IT_DB_URL = 'jdbc:mysql://127.0.0.1:3306/trip_period_it_local?serverTimezone=Asia/Seoul'
+$env:TRIP_PERIOD_IT_DB_USERNAME = '<테스트 DB 사용자>'
+$env:TRIP_PERIOD_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
+.\mvnw.cmd -B "-Dtest=TripPeriodMySqlIntegrationTest" test
+```
+
 ## Documentation (SSOT)
 
 - 협업 규칙 및 Git 컨벤션: [`TRIP-Thread/.github/CONTRIBUTION.md`](https://github.com/TRIP-Thread/.github/blob/main/CONTRIBUTION.md)

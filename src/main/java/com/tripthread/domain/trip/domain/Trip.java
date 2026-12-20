@@ -22,6 +22,10 @@ public class Trip {
     private Long createdByUserId;
 
     public long getTotalDays() {
+        return countDays(startDate, endDate);
+    }
+
+    public static long countDays(LocalDate startDate, LocalDate endDate) {
         return ChronoUnit.DAYS.between(startDate, endDate) + 1;
     }
 }

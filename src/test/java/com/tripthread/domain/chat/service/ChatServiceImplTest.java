@@ -108,7 +108,7 @@ class ChatServiceImplTest {
     }
 
     private ChatMessageRow row(long id) {
-        return new ChatMessageRow(id, 33L, 7L, "tester", null, "TEXT", "content", joined);
+        return new ChatMessageRow(id, 33L, 7L, "tester", null, "TEXT", "content", joined, null);
     }
 
     private void assertError(Runnable action, ErrorCode code) {

@@ -8,9 +8,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.chat.mapper.ChatMapper;
+import com.tripthread.domain.chat.mapper.ChatSharingMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
 import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
+import com.tripthread.domain.plan.mapper.PlanRegistrationMapper;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
 import com.tripthread.domain.trip.mapper.TripChatMapper;
 import com.tripthread.domain.trip.mapper.TripListMapper;
@@ -35,7 +37,8 @@ import org.springframework.transaction.PlatformTransactionManager;
         EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
         PlanPlaceMapper.class, PlaceSeedMapper.class, TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class,
-        ChatMapper.class, TripChatMapper.class
+        ChatMapper.class, TripChatMapper.class,
+        ChatSharingMapper.class, PlanRegistrationMapper.class
 })
 class OpenApiSecurityTest {
 

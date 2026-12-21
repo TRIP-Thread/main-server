@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,14 +16,14 @@ import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.security.JwtTokenProvider;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -200,6 +201,52 @@ class PlanMySqlIntegrationTest {
                 .andExpect(jsonPath("$.code").value("TRIP_NOT_FOUND"));
         addPlace(trip.tripId(), trip.owner(), placeId, null, 0).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TRIP_NOT_FOUND"));
+    }
+
+    @Test
+    void movesPlacesAcrossDaysAndCandidatesAndRollsBackInvalidMoves() throws Exception {
+        TripFixture trip = createTrip();
+        long first = createPlace();
+        long second = createPlace();
+        long third = createPlace();
+        addPlace(trip.tripId(), trip.owner(), first, 1, 0).andExpect(status().isCreated());
+        addPlace(trip.tripId(), trip.owner(), second, 1, 1).andExpect(status().isCreated());
+        addPlace(trip.tripId(), trip.owner(), third, 2, 2).andExpect(status().isCreated());
+
+        movePlace(trip, first, 2, 3).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.visitOrder").value(2))
+                .andExpect(jsonPath("$.data.planningVersion").value(4));
+        movePlace(trip, third, null, 4).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANDIDATE"));
+        movePlace(trip, third, 1, 5).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.visitOrder").value(2));
+        movePlace(trip, second, 1, 6).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        movePlace(trip, second, 99, 5).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.details.currentVersion").value(6));
+        movePlace(trip, second, 4, 6).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PLAN_INVALID_DAY_NUMBER"));
+        movePlace(trip, Long.MAX_VALUE, 1, 6).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PLAN_PLACE_NOT_FOUND"));
+
+        getPlan(trip.tripId(), trip.owner()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.planningVersion").value(6))
+                .andExpect(jsonPath("$.data.days[0].places[0].placeId").value(second))
+                .andExpect(jsonPath("$.data.days[0].places[0].visitOrder").value(1))
+                .andExpect(jsonPath("$.data.days[0].places[1].placeId").value(third))
+                .andExpect(jsonPath("$.data.days[0].places[1].visitOrder").value(2))
+                .andExpect(jsonPath("$.data.days[1].places[0].placeId").value(first))
+                .andExpect(jsonPath("$.data.days[1].places[0].visitOrder").value(1));
+    }
+
+    private ResultActions movePlace(TripFixture trip, long placeId, Integer dayNumber, long version)
+            throws Exception {
+        return mockMvc.perform(patch(PLAN_URL + "/places/{placeId}", trip.tripId(), placeId)
+                .header(HttpHeaders.AUTHORIZATION, trip.owner().authorization())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"dayNumber":%s,"expectedVersion":%d}
+                        """.formatted(dayNumber, version)));
     }
 
     private TripFixture createTrip() {

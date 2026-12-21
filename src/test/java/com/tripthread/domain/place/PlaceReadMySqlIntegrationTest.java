@@ -5,8 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tripthread.domain.place.dto.response.PlaceListItem;
 import com.tripthread.domain.place.dto.response.PlacePostResponse;
 import com.tripthread.domain.place.dto.response.PlacePostResponse.PostImage;
+import com.tripthread.domain.place.mapper.PlaceAiSeedMapper;
 import com.tripthread.domain.place.service.PlaceService;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import org.mybatis.spring.SqlSessionTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,6 +38,7 @@ class PlaceReadMySqlIntegrationTest {
 
     @Autowired private PlaceService service;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private SqlSessionTemplate sqlSession;
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {
@@ -94,6 +100,23 @@ class PlaceReadMySqlIntegrationTest {
         assertThat(detail.aiSummary().generatedAt()).isEqualTo(OffsetDateTime.parse("2026-12-11T12:00:00+09:00"));
         assertThat(service.getPlace(8, 12).bookmarked()).isFalse();
         assertThat(service.getPlace(7, 13).aiSummary()).isNull();
+    }
+
+    @Test
+    void readsSeededSummaryAtCorrectInstantWithUtcDatabaseSession() {
+        String originalTimeZone = jdbc.queryForObject("SELECT @@session.time_zone", String.class);
+        jdbc.update("SET SESSION time_zone = '+00:00'");
+        try {
+            Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+            PlaceAiSeedMapper seeder = sqlSession.getMapper(PlaceAiSeedMapper.class);
+            assertThat(seeder.insertMissingSummary(12, "바다 전망", "test")).isOne();
+            OffsetDateTime generatedAt = service.getPlace(7, 12).aiSummary().generatedAt();
+
+            assertThat(generatedAt.getOffset()).isEqualTo(ZoneOffset.ofHours(9));
+            assertThat(generatedAt.toInstant()).isBetween(before, Instant.now());
+        } finally {
+            jdbc.update("SET SESSION time_zone = ?", originalTimeZone);
+        }
     }
 
     @Test

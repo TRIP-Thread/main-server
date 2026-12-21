@@ -27,10 +27,11 @@
         SELECT id FROM places WHERE <include refid="target"/> ORDER BY id LIMIT 1 FOR UPDATE
     </select>
 
+    <!-- generated_at은 Asia/Seoul 기준 DATETIME으로 저장한다. -->
     <insert id="insertMissingSummary">
         INSERT INTO place_ai_summaries
             (place_id, summary_text, summary_type, source_post_count, model_name, generated_at)
-        SELECT #{placeId}, #{text}, 'INITIAL', 0, #{model}, NOW()
+        SELECT #{placeId}, #{text}, 'INITIAL', 0, #{model}, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR)
         WHERE NOT EXISTS (SELECT 1 FROM place_ai_summaries WHERE place_id = #{placeId})
     </insert>
 </mapper>

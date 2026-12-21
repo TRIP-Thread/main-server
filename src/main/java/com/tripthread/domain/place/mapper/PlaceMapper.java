@@ -28,6 +28,10 @@ public interface PlaceMapper {
                     long placeId, String name, PlaceCategory category) {
     }
 
+    record BookmarkRow(long placeId, String name, String region, PlaceCategory category, String address,
+                       String thumbnailUrl, LocalDateTime bookmarkedAt) {
+    }
+
     long countPlaces(@Param("filter") Filter filter);
 
     List<PlaceListItem> selectPlaces(@Param("userId") long userId, @Param("filter") Filter filter,
@@ -43,4 +47,13 @@ public interface PlaceMapper {
                               @Param("offset") long offset, @Param("size") int size);
 
     List<ImageRow> selectImages(@Param("postIds") List<Long> postIds);
+
+    int insertBookmark(@Param("userId") long userId, @Param("placeId") long placeId);
+
+    int deleteBookmark(@Param("userId") long userId, @Param("placeId") long placeId);
+
+    long countBookmarks(@Param("userId") long userId);
+
+    List<BookmarkRow> selectBookmarkedPlaces(@Param("userId") long userId,
+                                            @Param("offset") long offset, @Param("size") int size);
 }

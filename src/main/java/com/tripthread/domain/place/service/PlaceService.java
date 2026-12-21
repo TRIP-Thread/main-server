@@ -1,5 +1,7 @@
 package com.tripthread.domain.place.service;
 
+import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
+import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
 import com.tripthread.domain.place.dto.response.PlaceDetailResponse;
 import com.tripthread.domain.place.dto.response.PlaceListItem;
 import com.tripthread.domain.place.dto.response.PlacePostResponse;
@@ -13,4 +15,10 @@ public interface PlaceService {
     PlaceDetailResponse getPlace(long userId, long placeId);
 
     PageResponse<PlacePostResponse> findPosts(long userId, long placeId, int page, int size);
+
+    PlaceBookmarkResponse createBookmark(long userId, long placeId);
+
+    PlaceBookmarkResponse deleteBookmark(long userId, long placeId);
+
+    PageResponse<BookmarkedPlaceItem> findBookmarkedPlaces(long userId, int page, int size);
 }

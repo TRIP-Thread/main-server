@@ -1,6 +1,8 @@
 package com.tripthread.domain.place.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -59,6 +61,41 @@ class PlaceServiceImplTest {
         assertThat(result.items()).isEmpty();
         verify(mapper).countPosts(12);
         verifyNoMoreInteractions(mapper);
+    }
+
+    @Test
+    void skipsImageQueryWhenPostPageIsEmptyDespitePositiveCount() {
+        when(mapper.existsPlace(12)).thenReturn(true);
+        when(mapper.countPosts(12)).thenReturn(21L);
+        when(mapper.selectPosts(7, 12, 20, 20)).thenReturn(List.of());
+
+        var result = service.findPosts(7, 12, 1, 20);
+
+        assertThat(result.items()).isEmpty();
+        assertThat(result.page()).isEqualTo(1);
+        assertThat(result.size()).isEqualTo(20);
+        assertThat(result.totalElements()).isEqualTo(21);
+        verify(mapper).selectPosts(7, 12, 20, 20);
+        verify(mapper, never()).selectImages(anyList());
+    }
+
+    @Test
+    void returnsEmptyImagesOnlyForPostWithoutImageRows() {
+        var time = LocalDateTime.of(2026, 12, 10, 12, 30);
+        when(mapper.existsPlace(12)).thenReturn(true);
+        when(mapper.countPosts(12)).thenReturn(2L);
+        when(mapper.selectPosts(7, 12, 0, 20)).thenReturn(List.of(
+                new PostRow(9, false, 7L, "나", null, "여행", "SINGLE", 1, false, time, time),
+                new PostRow(5, false, 8L, "친구", null, "풍경", "SINGLE", 0, false, time, time)));
+        when(mapper.selectImages(List.of(9L, 5L))).thenReturn(List.of(
+                new ImageRow(5, 1, "a", 1, 12, "바다", PlaceCategory.ATTRACTION)));
+
+        var posts = service.findPosts(7, 12, 0, 20).items();
+
+        assertThat(posts).hasSize(2);
+        assertThat(posts.getFirst().postId()).isEqualTo(9);
+        assertThat(posts.getFirst().images()).isEmpty();
+        assertThat(posts.getLast().images().getFirst().postImageId()).isEqualTo(1);
     }
 
     @Test

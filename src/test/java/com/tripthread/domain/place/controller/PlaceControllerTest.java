@@ -97,6 +97,21 @@ class PlaceControllerTest {
     }
 
     @Test
+    void returnsBookmarkedPlaceWithCoordinatesAndCachedSummaryInSeoulTime() throws Exception {
+        when(mapper.selectPlace(USER_ID, 12)).thenReturn(new DetailRow(
+                12, "바다", "제주", PlaceCategory.CAFE, "해안로", LATITUDE, LONGITUDE, "photo",
+                true, "소개", "바다 전망 카페", "INITIAL", LocalDateTime.parse("2026-12-11T12:00:00")));
+
+        request("/12").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.latitude").value(33.25))
+                .andExpect(jsonPath("$.data.longitude").value(126.5))
+                .andExpect(jsonPath("$.data.bookmarked").value(true))
+                .andExpect(jsonPath("$.data.aiSummary.summaryText").value("바다 전망 카페"))
+                .andExpect(jsonPath("$.data.aiSummary.summaryType").value("INITIAL"))
+                .andExpect(jsonPath("$.data.aiSummary.generatedAt").value("2026-12-11T12:00:00+09:00"));
+    }
+
+    @Test
     void returnsCoordinatesAndExplicitNullWhenSummaryIsMissing() throws Exception {
         when(mapper.selectPlace(USER_ID, 12)).thenReturn(new DetailRow(
                 12, "바다", "제주", PlaceCategory.CAFE, "해안로", LATITUDE, LONGITUDE, "photo",
@@ -108,6 +123,37 @@ class PlaceControllerTest {
                 .andExpect(jsonPath("$.data.description").value("소개"))
                 .andExpect(jsonPath("$.data.bookmarked").value(false))
                 .andExpect(jsonPath("$.data.aiSummary").value(nullValue()));
+    }
+
+    @Test
+    void returnsOwnMemberPostWithAuthorLikesAndTaggedImages() throws Exception {
+        var time = LocalDateTime.parse("2026-12-11T12:30:00");
+        when(mapper.existsPlace(12)).thenReturn(true);
+        when(mapper.countPosts(12)).thenReturn(1L);
+        when(mapper.selectPosts(USER_ID, 12, 0, 20)).thenReturn(List.of(
+                new PostRow(9, false, USER_ID, "여행자", "/uploads/profiles/me.webp", "제주 여행",
+                        "MULTI", 14, true, time, time)));
+        when(mapper.selectImages(List.of(9L))).thenReturn(List.of(
+                new ImageRow(9, 8, "/uploads/posts/cafe.webp", 1, 12, "바다", PlaceCategory.CAFE),
+                new ImageRow(9, 6, "/uploads/posts/park.webp", 2, 15, "공원", PlaceCategory.ATTRACTION)));
+
+        request("/12/posts").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].aiGenerated").value(false))
+                .andExpect(jsonPath("$.data.items[0].author.userId").value(USER_ID))
+                .andExpect(jsonPath("$.data.items[0].author.nickname").value("여행자"))
+                .andExpect(jsonPath("$.data.items[0].author.profileImageUrl").value("/uploads/profiles/me.webp"))
+                .andExpect(jsonPath("$.data.items[0].mine").value(true))
+                .andExpect(jsonPath("$.data.items[0].likeCount").value(14))
+                .andExpect(jsonPath("$.data.items[0].liked").value(true))
+                .andExpect(jsonPath("$.data.items[0].images.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].images[0].postImageId").value(8))
+                .andExpect(jsonPath("$.data.items[0].images[0].imageUrl").value("/uploads/posts/cafe.webp"))
+                .andExpect(jsonPath("$.data.items[0].images[0].sortOrder").value(1))
+                .andExpect(jsonPath("$.data.items[0].images[0].place.placeId").value(12))
+                .andExpect(jsonPath("$.data.items[0].images[0].place.name").value("바다"))
+                .andExpect(jsonPath("$.data.items[0].images[0].place.category").value("CAFE"))
+                .andExpect(jsonPath("$.data.items[0].images[1].sortOrder").value(2))
+                .andExpect(jsonPath("$.data.items[0].images[1].place.placeId").value(15));
     }
 
     @Test

@@ -73,11 +73,15 @@ public class PlaceServiceImpl implements PlaceService {
         }
 
         List<PostRow> posts = placeMapper.selectPosts(userId, placeId, offset, size);
+        if (posts.isEmpty()) {
+            return PageResponse.of(List.of(), page, size, total);
+        }
+
         List<Long> postIds = posts.stream().map(PostRow::postId).toList();
         Map<Long, List<ImageRow>> images = placeMapper.selectImages(postIds).stream()
                 .collect(Collectors.groupingBy(ImageRow::postId));
         List<PlacePostResponse> items = posts.stream()
-                .map(post -> toPost(userId, post, images.get(post.postId())))
+                .map(post -> toPost(userId, post, images.getOrDefault(post.postId(), List.of())))
                 .toList();
         return PageResponse.of(items, page, size, total);
     }

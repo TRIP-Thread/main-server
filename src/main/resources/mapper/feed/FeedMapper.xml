@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.feed.mapper.FeedMapper">
+
+    <sql id="postAuthors">
+        FROM posts p
+        LEFT JOIN users u ON u.id = p.author_id AND u.deleted_at IS NULL AND p.is_ai_generated = FALSE
+    </sql>
+
+    <sql id="visible">
+        p.deleted_at IS NULL AND (p.is_ai_generated = TRUE OR u.id IS NOT NULL)
+    </sql>
+
+    <select id="countPosts" resultType="long">
+        SELECT COUNT(*)
+        <include refid="postAuthors"/>
+        WHERE <include refid="visible"/>
+    </select>
+
+    <sql id="visiblePosts">
+        SELECT p.id AS post_id, p.is_ai_generated AS ai_generated, u.id AS author_id, u.nickname,
+               u.profile_image_url, p.content, p.place_mode,
+               (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS like_count,
+               EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = #{userId}) AS liked,
+               p.created_at, p.updated_at
+        <include refid="postAuthors"/>
+        WHERE <include refid="visible"/>
+    </sql>
+
+    <select id="selectPosts" resultType="com.tripthread.domain.feed.mapper.FeedMapper$PostRow">
+        <include refid="visiblePosts"/>
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectPost" resultType="com.tripthread.domain.feed.mapper.FeedMapper$PostRow">
+        <include refid="visiblePosts"/>
+          AND p.id = #{postId}
+    </select>
+
+    <sql id="idList">
+        <foreach collection="postIds" item="postId" open="(" separator="," close=")">
+            #{postId}
+        </foreach>
+    </sql>
+
+    <select id="selectImages" resultType="com.tripthread.domain.feed.mapper.FeedMapper$ImageRow">
+        SELECT i.post_id, i.id AS post_image_id, i.image_url, i.sort_order, i.place_id,
+               pl.name, pl.category, pl.address, pl.thumbnail_url
+        FROM post_images i
+        JOIN places pl ON pl.id = i.place_id
+        WHERE i.post_id IN <include refid="idList"/>
+        ORDER BY i.post_id, i.sort_order
+    </select>
+
+    <!-- 삭제된 원본도 식별하되 본문과 사진은 조회하지 않는다. -->
+    <select id="selectShareRows" resultType="com.tripthread.domain.feed.mapper.FeedMapper$ShareRow">
+        SELECT p.id AS post_id, NOT (<include refid="visible"/>) AS deleted,
+               CASE WHEN p.deleted_at IS NULL THEN u.nickname END AS author_nickname,
+               CASE WHEN <include refid="visible"/> THEN p.content END AS content,
+               i.image_url, i.place_id
+        <include refid="postAuthors"/>
+        LEFT JOIN post_images i ON i.post_id = p.id AND <include refid="visible"/>
+        WHERE p.id IN <include refid="idList"/>
+        ORDER BY p.id, i.sort_order
+    </select>
+</mapper>

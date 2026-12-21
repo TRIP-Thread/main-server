@@ -1,5 +1,6 @@
 package com.tripthread.domain.place.service;
 
+import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
 import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
 import com.tripthread.domain.place.dto.response.PlaceDetailResponse;
@@ -21,6 +22,7 @@ import com.tripthread.global.response.PageResponse;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,6 +38,15 @@ public class PlaceServiceImpl implements PlaceService {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final PlaceMapper placeMapper;
+
+    @Override
+    public Map<Long, PlaceSummary> getPlaceSummaries(List<Long> placeIds) {
+        if (placeIds.isEmpty()) {
+            return Map.of();
+        }
+        return placeMapper.selectPlaceSummaries(placeIds.stream().distinct().toList()).stream()
+                .collect(Collectors.toUnmodifiableMap(PlaceSummary::placeId, Function.identity()));
+    }
 
     @Override
     public PageResponse<PlaceListItem> findPlaces(long userId, String keyword, String category, String region,

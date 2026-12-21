@@ -51,7 +51,7 @@
     <update id="updateDraftToSaved">
         UPDATE ai_itineraries
         SET status = 'SAVED', title = COALESCE(#{title,jdbcType=VARCHAR}, title),
-            saved_by_user_id = #{userId}, saved_at = NOW()
+            saved_by_user_id = #{userId}, saved_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR)
         WHERE trip_id = #{tripId} AND id = #{aiItineraryId} AND status = 'DRAFT'
     </update>
 

@@ -23,6 +23,7 @@ import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
 import com.tripthread.global.security.JwtTokenProvider;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -38,6 +41,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 @Tag("integration")
 @EnabledIfEnvironmentVariable(named = "AI_IT_DB_URL", matches = "jdbc:mysql://[^/]+/ai_it_[a-z0-9_]+(\\?.*)?")
@@ -132,6 +136,26 @@ class AiItineraryMySqlIntegrationTest {
         assertThat(after.status()).isEqualTo(AiItineraryStatus.SAVED);
         assertThat(after.places()).isEqualTo(before.places());
         assertThat(service.getSavedItineraries(trip, member).items().getFirst().placeCount()).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+00:00", "+09:00"})
+    @Transactional
+    void savedAtRepresentsTheSaveInstantInSeoulRegardlessOfSessionTimeZone(String timeZone) {
+        long id = draft(trip);
+        String original = jdbc.queryForObject("SELECT @@session.time_zone", String.class);
+        jdbc.update("SET SESSION time_zone = ?", timeZone);
+        try {
+            long before = jdbc.queryForObject("SELECT UNIX_TIMESTAMP()", Long.class);
+            var savedAt = service.saveItinerary(trip, member, id, null).savedAt();
+            long after = jdbc.queryForObject("SELECT UNIX_TIMESTAMP()", Long.class);
+
+            assertThat(savedAt.getOffset()).isEqualTo(ZoneOffset.ofHours(9));
+            assertThat(savedAt.toEpochSecond()).isBetween(before, after);
+            assertThat(service.getSavedItineraries(trip, owner).items().getFirst().savedAt()).isEqualTo(savedAt);
+        } finally {
+            jdbc.update("SET SESSION time_zone = ?", original);
+        }
     }
 
     @Test

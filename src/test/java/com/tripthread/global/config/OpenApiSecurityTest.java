@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
+import com.tripthread.domain.place.mapper.PlaceMapper;
 import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
@@ -31,7 +32,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ActiveProfiles("test")
 @MockitoBean(types = {
         EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
-        PlanPlaceMapper.class, PlaceSeedMapper.class, TripListMapper.class, TripMapper.class, TripMemberMapper.class,
+        PlaceMapper.class, PlanPlaceMapper.class, PlaceSeedMapper.class,
+        TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class
 })
 class OpenApiSecurityTest {

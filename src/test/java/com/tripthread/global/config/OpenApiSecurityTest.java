@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.ai.mapper.AiItineraryMapper;
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.chat.mapper.ChatMapper;
@@ -50,6 +51,23 @@ class OpenApiSecurityTest {
 
     @MockitoBean
     private PlanScheduleMapper planScheduleMapper;
+
+    @MockitoBean
+    private AiItineraryMapper aiItineraryMapper;
+
+    @Test
+    void publishesAiItineraryOperationsWithInheritedBearerSecurity() throws Exception {
+        String path = "/api/v1/trips/{tripId}/ai-itineraries";
+        String detail = path + "/{aiItineraryId}";
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['" + path + "'].get.summary").value("저장된 AI 일정 목록 조회"))
+                .andExpect(jsonPath("$.paths['" + detail + "'].get.summary").value("AI 추천 일정 상세 조회"))
+                .andExpect(jsonPath("$.paths['" + detail + "'].delete.summary").value("저장된 AI 일정 삭제"))
+                .andExpect(jsonPath("$.paths['" + detail + "/save'].post.summary").value("AI 추천 일정 저장"))
+                .andExpect(jsonPath("$.paths['" + detail + "/save'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.components.schemas.SaveAiItineraryRequest.properties.title.type").value("string"));
+    }
 
     @Test
     void publishesAuthenticatedFeedReads() throws Exception {

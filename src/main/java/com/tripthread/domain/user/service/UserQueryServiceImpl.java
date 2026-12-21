@@ -45,8 +45,8 @@ public class UserQueryServiceImpl implements UserQueryService {
 
     @Override
     public PageResponse<UserSummary> findUsers(long viewerId, String nickname, boolean excludeMe, int page, int size) {
-        long offset = validatedOffset(page, size);
         requireActiveViewer(viewerId);
+        long offset = validatedOffset(page, size);
         if (nickname.codePointCount(0, nickname.length()) > MAX_NICKNAME_LENGTH) {
             return PageResponse.of(List.of(), page, size, 0);
         }
@@ -65,14 +65,21 @@ public class UserQueryServiceImpl implements UserQueryService {
         if (!isSelf) {
             requireActiveViewer(viewerId);
         }
-        return queryMapper.selectProfile(userId).orElseThrow(
-                () -> new BusinessException(isSelf ? ErrorCode.COMMON_UNAUTHORIZED : ErrorCode.USER_NOT_FOUND));
+        return requireProfile(userId, isSelf ? ErrorCode.COMMON_UNAUTHORIZED : ErrorCode.USER_NOT_FOUND);
     }
 
     @Override
     public PageResponse<UserPostSummaryResponse> findPosts(long viewerId, long userId, int page, int size) {
-        long offset = validatedOffset(page, size);
-        UserProfileResponse profile = getProfile(viewerId, userId);
+        UserProfileResponse profile;
+        long offset;
+        if (viewerId == userId) {
+            profile = requireProfile(userId, ErrorCode.COMMON_UNAUTHORIZED);
+            offset = validatedOffset(page, size);
+        } else {
+            requireActiveViewer(viewerId);
+            offset = validatedOffset(page, size);
+            profile = requireProfile(userId, ErrorCode.USER_NOT_FOUND);
+        }
         if (offset >= profile.postCount()) {
             return PageResponse.of(List.of(), page, size, profile.postCount());
         }
@@ -102,6 +109,10 @@ public class UserQueryServiceImpl implements UserQueryService {
         if (!queryMapper.existsActiveUser(viewerId)) {
             throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
         }
+    }
+
+    private UserProfileResponse requireProfile(long userId, ErrorCode missingProfileCode) {
+        return queryMapper.selectProfile(userId).orElseThrow(() -> new BusinessException(missingProfileCode));
     }
 
     private Map<Long, List<PostImage>> imagesByPost(List<PostRow> posts) {

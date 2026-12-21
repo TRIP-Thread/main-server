@@ -3,7 +3,10 @@ package com.tripthread.domain.user.controller;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -165,12 +168,30 @@ class UserControllerTest {
     @ParameterizedTest
     @CsvSource({"page,-1", "size,0", "size,51"})
     void rejectsInvalidPagingOnBothLists(String name, String value) throws Exception {
-        for (String path : List.of("/search", "/8/posts")) {
+        when(queries.existsActiveUser(7L)).thenReturn(true);
+        when(queries.selectProfile(7L)).thenReturn(Optional.of(new UserProfileResponse(7L, "제주러버", null, 3)));
+
+        for (String path : List.of("/search", "/7/posts", "/8/posts")) {
             mockMvc.perform(authenticated(path).param("nickname", "제주").param(name, value))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
         }
-        verifyNoInteractions(queries);
+        verify(queries, times(2)).existsActiveUser(7L);
+        verify(queries).selectProfile(7L);
+        verifyNoMoreInteractions(queries);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"page,-1", "size,0", "size,51"})
+    void rejectsWithdrawnViewerBeforeValidatingPaging(String name, String value) throws Exception {
+        for (String path : List.of("/search", "/7/posts", "/8/posts")) {
+            mockMvc.perform(authenticated(path).param("nickname", "제주").param(name, value))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+        }
+        verify(queries, times(2)).existsActiveUser(7L);
+        verify(queries).selectProfile(7L);
+        verifyNoMoreInteractions(queries);
     }
 
     @ParameterizedTest

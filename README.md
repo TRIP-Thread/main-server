@@ -53,6 +53,38 @@ JWT 서명 키는 32바이트 이상으로 만들어 로컬 설정의 `app.jwt.s
 - **Swagger UI** (로컬 프로파일): `http://localhost:8080/swagger-ui.html`
 - **Health Check**: `GET http://localhost:8080/api/v1/health`
 
+## 채팅 REST 및 WebSocket/STOMP
+
+- 내역 조회: `GET /api/v1/trips/{tripId}/messages?size=30&beforeMessageId=...`
+- 읽음 처리: `POST /api/v1/trips/{tripId}/messages/read` (요청 본문 없음)
+- WebSocket: `ws://localhost:8080/ws/chat`
+- STOMP CONNECT 헤더: `Authorization: Bearer {accessToken}`, `tripId: {tripId}`
+- 구독: `/topic/trips/{tripId}/messages`, `/user/queue/errors`
+- 텍스트 SEND: `/app/trips/{tripId}/messages`, JSON 본문 `{"content":"메시지"}`
+
+한 연결은 한 여행방에 속합니다. 현재 참여 이후 내역만 조회할 수 있으며, 이탈하면 해당 방의 모든 연결을 종료합니다.
+인증·권한 오류는 STOMP ERROR 후 연결을 종료하고, 입력 오류는 요청한 세션의 오류 큐에 전달합니다.
+Swagger에서는 REST를 확인할 수 있고, 실시간 송수신은 STOMP 클라이언트로 확인합니다.
+장소·게시물 공유와 공유 장소 모아보기는 후속 구현 범위입니다.
+
+### 채팅 MySQL 및 실제 STOMP 통합 테스트
+
+전용 `chat_it_*` 스키마에 `db/schema.sql`을 적용합니다.
+적용 시 CREATE DATABASE와 USE의 스키마명을 테스트 스키마명으로 변경합니다.
+`ChatMySqlIntegrationTest`는 참여 경계·커서·읽음 경합·롤백을 검증하고,
+`ChatWebSocketMySqlIntegrationTest`는 임의 포트에서 실제 WebSocket/STOMP 프레임으로
+송수신·세션별 오류·인증 만료·다중 탭 이탈·재입장·커밋 후 발행을 검증합니다.
+
+```powershell
+$env:CHAT_IT_DB_URL = 'jdbc:mysql://127.0.0.1:3306/chat_it_local?serverTimezone=Asia/Seoul'
+$env:CHAT_IT_DB_USERNAME = '<테스트 DB 사용자>'
+$env:CHAT_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
+.\mvnw.cmd -B "-Dtest=ChatMySqlIntegrationTest,ChatWebSocketMySqlIntegrationTest" test
+```
+
+DB 환경변수가 없거나 전용 스키마 이름 규칙을 만족하지 않으면 두 통합 테스트는 건너뜁니다.
+단위·MVC·채널 보안 테스트는 DB 없이 기본 Maven 테스트에서 실행합니다.
+
 ## 공동 일정 MySQL 통합 테스트
 
 `PlanMySqlIntegrationTest`는 공동 일정 조회·추가·이동·제거·방문 순서 변경을 검증합니다.

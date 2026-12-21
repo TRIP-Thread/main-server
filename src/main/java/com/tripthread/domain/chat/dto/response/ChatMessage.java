@@ -3,6 +3,7 @@ package com.tripthread.domain.chat.dto.response;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.tripthread.domain.chat.mapper.ChatMessageRow;
 import com.tripthread.domain.user.dto.response.UserSummary;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -24,7 +25,7 @@ public record ChatMessage(
     }
 
     public record ChatPlace(Long placeId, String name, String category, String thumbnailUrl,
-                            java.math.BigDecimal latitude, java.math.BigDecimal longitude,
+                            BigDecimal latitude, BigDecimal longitude,
                             Registration registration) {
     }
 

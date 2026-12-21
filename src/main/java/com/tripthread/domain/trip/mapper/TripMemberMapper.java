@@ -20,6 +20,8 @@ public interface TripMemberMapper {
 
     List<TripMemberRow> selectActiveMembers(Long tripId);
 
+    LocalDateTime selectJoinedAt(@Param("tripId") Long tripId, @Param("userId") Long userId);
+
     int markLeft(@Param("tripId") Long tripId, @Param("userId") Long userId);
 
     Long findAnyActiveMemberForUpdate(Long tripId);

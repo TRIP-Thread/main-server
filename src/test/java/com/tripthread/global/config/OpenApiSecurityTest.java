@@ -9,6 +9,7 @@ import com.tripthread.domain.ai.mapper.AiItineraryMapper;
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.chat.mapper.ChatMapper;
+import com.tripthread.domain.feed.mapper.FeedCommandMapper;
 import com.tripthread.domain.feed.mapper.FeedMapper;
 import com.tripthread.domain.feed.mapper.PostWithdrawalMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
@@ -43,7 +44,7 @@ import org.springframework.transaction.PlatformTransactionManager;
         TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
         JavaMailSender.class, PlatformTransactionManager.class,
-        ChatMapper.class, TripChatMapper.class, PostWithdrawalMapper.class, FeedMapper.class
+        ChatMapper.class, TripChatMapper.class, PostWithdrawalMapper.class, FeedMapper.class, FeedCommandMapper.class
 })
 class OpenApiSecurityTest {
 
@@ -68,6 +69,36 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.paths['" + detail + "/save'].post.summary").value("AI 추천 일정 저장"))
                 .andExpect(jsonPath("$.paths['" + detail + "/save'].post.security").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.components.schemas.SaveAiItineraryRequest.properties.title.type").value("string"));
+    }
+
+    @Test
+    void publishesFeedCommandsWithJsonAndImageParts() throws Exception {
+        String multipart = "$.paths['/api/v1/posts'].post.requestBody.content['multipart/form-data']";
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].post.responses['201']").exists())
+                .andExpect(jsonPath(multipart + ".schema.required").value(containsInAnyOrder("request", "images")))
+                .andExpect(jsonPath(multipart + ".encoding.request.contentType").value("application/json"))
+                .andExpect(jsonPath(multipart + ".schema.properties.images.items.format").value("binary"))
+                .andExpect(jsonPath(multipart + ".schema.properties.images.minItems").value(1))
+                .andExpect(jsonPath(multipart + ".schema.properties.images.maxItems").value(5))
+                .andExpect(jsonPath(multipart + ".schema.properties.request['$ref']")
+                        .value("#/components/schemas/CreatePostRequest"))
+                .andExpect(jsonPath("$.components.schemas.CreatePostRequest.required")
+                        .value(containsInAnyOrder("content", "placeMode", "placeIds")))
+                .andExpect(jsonPath("$.components.schemas.UpdatePostRequest.properties.content.type").value("string"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].patch.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].delete.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].delete.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].delete.requestBody").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].post.requestBody").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].delete.requestBody").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].patch.summary").value("게시물 본문 수정"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].delete.summary").value("게시물 논리 삭제"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].post.summary").value("게시물 좋아요 등록"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].delete.summary").value("게시물 좋아요 취소"));
     }
 
     @Test

@@ -7,10 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
+import com.tripthread.domain.chat.mapper.ChatMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
-import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
+import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
+import com.tripthread.domain.trip.mapper.TripChatMapper;
 import com.tripthread.domain.trip.mapper.TripListMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
@@ -32,7 +34,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 @MockitoBean(types = {
         EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
         PlanPlaceMapper.class, PlaceSeedMapper.class, TripListMapper.class, TripMapper.class, TripMemberMapper.class,
-        UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class
+        UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class,
+        ChatMapper.class, TripChatMapper.class
 })
 class OpenApiSecurityTest {
 
@@ -41,6 +44,18 @@ class OpenApiSecurityTest {
 
     @MockitoBean
     private PlanScheduleMapper planScheduleMapper;
+
+    @Test
+    void publishesChatOperationsWithInheritedBearerSecurityAndNoReadRequestBody() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages'].get.summary")
+                        .value("채팅 내역 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages'].get.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages/read'].post.summary")
+                        .value("채팅 읽음 처리"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages/read'].post.requestBody").doesNotExist());
+    }
 
     @Test
     void publishesPlanOperations() throws Exception {

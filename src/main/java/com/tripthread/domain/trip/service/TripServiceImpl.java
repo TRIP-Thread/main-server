@@ -6,6 +6,7 @@ import com.tripthread.domain.trip.dto.request.CreateTripRequest;
 import com.tripthread.domain.trip.dto.request.UpdateTripPeriodRequest;
 import com.tripthread.domain.trip.dto.response.CreateTripResponse;
 import com.tripthread.domain.trip.dto.response.UpdateTripPeriodResponse;
+import com.tripthread.domain.trip.event.TripMembershipEnded;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.global.error.BusinessException;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,6 +32,7 @@ public class TripServiceImpl implements TripService {
     private final TripMemberMapper tripMemberMapper;
     private final TripDepartureCoordinator departureCoordinator;
     private final PlanPlaceService planPlaceService;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional
@@ -149,10 +152,14 @@ public class TripServiceImpl implements TripService {
         if (tripMemberMapper.markLeft(tripId, userId) == 0) {
             return false;
         }
-        if (tripMemberMapper.findAnyActiveMemberForUpdate(tripId) == null) {
+        boolean deleted = tripMemberMapper.findAnyActiveMemberForUpdate(tripId) == null;
+        if (deleted) {
             // The trip is also the deletion root for its shared plan (ERD-01).
             tripMapper.softDelete(tripId);
         }
+        events.publishEvent(new TripMembershipEnded(
+                tripId, userId, tripMemberMapper.selectJoinedAt(tripId, userId), deleted
+        ));
         return true;
     }
 

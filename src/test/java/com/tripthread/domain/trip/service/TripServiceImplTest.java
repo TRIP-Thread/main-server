@@ -25,10 +25,11 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.InOrder;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,6 +50,9 @@ class TripServiceImplTest {
 
     @Mock
     private PlanPlaceService planPlaceService;
+
+    @Mock
+    private ApplicationEventPublisher events;
 
     @InjectMocks
     private TripServiceImpl tripService;

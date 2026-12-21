@@ -23,7 +23,8 @@
             (SELECT MAX(id) FROM chat_messages WHERE trip_id = #{tripId})
         ) AS new_member
         ON DUPLICATE KEY UPDATE
-            joined_at = IF(trip_members.left_at IS NULL, trip_members.joined_at, new_member.joined_at),
+            joined_at = IF(trip_members.left_at IS NULL, trip_members.joined_at,
+                           GREATEST(new_member.joined_at, trip_members.joined_at + INTERVAL 1000 MICROSECOND)),
             joined_after_message_id = IF(trip_members.left_at IS NULL,
                                          trip_members.joined_after_message_id, new_member.joined_after_message_id),
             last_read_message_id = IF(trip_members.left_at IS NULL, trip_members.last_read_message_id, NULL),
@@ -48,6 +49,10 @@
           AND m.left_at IS NULL
           AND u.deleted_at IS NULL
         ORDER BY m.joined_at, m.user_id
+    </select>
+
+    <select id="selectJoinedAt" resultType="java.time.LocalDateTime">
+        SELECT joined_at FROM trip_members WHERE trip_id = #{tripId} AND user_id = #{userId}
     </select>
 
     <update id="markLeft">

@@ -20,9 +20,11 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -74,13 +76,20 @@ public class FeedCommandServiceImpl implements FeedCommandService {
                         || mapper.insertImages(post.getId(), upload.images) != images.size()) {
                     throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR);
                 }
+                PostDetailResponse detail = feed.getPost(userId, post.getId());
+                upload.postId = post.getId();
                 if (TransactionSynchronizationManager.isSynchronizationActive()) {
                     TransactionSynchronizationManager.registerSynchronization(upload);
                 }
-                return feed.getPost(userId, post.getId());
+                return detail;
             });
         } catch (RuntimeException | Error ex) {
-            upload.discard();
+            upload.cleanupAfterFailure();
+            if (ex instanceof DataAccessException || ex instanceof TransactionException) {
+                var failure = new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR);
+                failure.initCause(ex);
+                throw failure;
+            }
             throw ex;
         }
     }
@@ -182,6 +191,7 @@ public class FeedCommandServiceImpl implements FeedCommandService {
     // 외부 트랜잭션의 최종 결과까지 추적하고, 예외와 롤백이 겹쳐도 요청별 파일을 한 번만 정리한다.
     private final class PostUpload implements TransactionSynchronization {
         private final List<NewImage> images = new ArrayList<>();
+        private Long postId;
 
         private void store(long placeId, MultipartFile file) {
             images.add(new NewImage(placeId, storage.storeImage(file, "posts")));
@@ -189,10 +199,35 @@ public class FeedCommandServiceImpl implements FeedCommandService {
 
         @Override
         public void afterCompletion(int status) {
-            if (status == STATUS_COMMITTED) {
+            if (status == STATUS_ROLLED_BACK) {
+                discard();
+            } else if (status == STATUS_COMMITTED) {
                 images.clear();
             } else {
-                discard();
+                cleanupAfterFailure();
+            }
+        }
+
+        private void cleanupAfterFailure() {
+            if (images.isEmpty()) {
+                return;
+            }
+            // 저장 작업을 마친 뒤 발생한 예외는 커밋 응답 유실일 수 있다.
+            if (postId != null && !confirmedAbsent()) {
+                images.clear();
+                return;
+            }
+            discard();
+        }
+
+        private boolean confirmedAbsent() {
+            var check = new TransactionTemplate(transactionManager);
+            check.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            try {
+                return Boolean.TRUE.equals(check.execute(status -> mapper.selectStoredPostId(postId) == null));
+            } catch (RuntimeException ex) {
+                log.warn("게시물 커밋 결과 확인 실패로 이미지 보존, postId={}", postId, ex);
+                return false;
             }
         }
 

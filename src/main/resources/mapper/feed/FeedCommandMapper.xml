@@ -15,6 +15,11 @@
         </foreach>
     </insert>
 
+    <!-- 논리 삭제된 게시물도 파일을 보존한다. 미완료 INSERT와 경합하면 부재로 오인하지 않도록 즉시 실패한다. -->
+    <select id="selectStoredPostId" resultType="java.lang.Long">
+        SELECT id FROM posts WHERE id = #{postId} FOR SHARE NOWAIT
+    </select>
+
     <!-- 탈퇴는 회원 → 게시물 순으로 잠근다. 여기서는 작성자 행을 추가로 잠그지 않는다. -->
     <select id="selectPostForUpdate" resultType="com.tripthread.domain.feed.mapper.FeedCommandMapper$LockedPost">
         SELECT p.author_id, p.is_ai_generated AS ai_generated

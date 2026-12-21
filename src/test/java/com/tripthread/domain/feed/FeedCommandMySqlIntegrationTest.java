@@ -10,6 +10,7 @@ import com.tripthread.domain.feed.dto.request.CreatePostRequest;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse.DetailImage;
 import com.tripthread.domain.feed.dto.response.PostLikeResponse;
+import com.tripthread.domain.feed.mapper.FeedCommandMapper;
 import com.tripthread.domain.feed.service.FeedCommandService;
 import com.tripthread.domain.feed.service.FeedService;
 import com.tripthread.domain.feed.service.PostWithdrawalService;
@@ -20,27 +21,37 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
@@ -64,6 +75,8 @@ class FeedCommandMySqlIntegrationTest {
     @Autowired private PasswordEncoder passwords;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private DataSource dataSource;
+    @Autowired private FeedCommandMapper mapper;
     private boolean fixturesCreated;
 
     @DynamicPropertySource
@@ -203,9 +216,55 @@ class FeedCommandMySqlIntegrationTest {
             }
         };
         assertThatThrownBy(() -> commands.createPost(701, REQUEST, List.of(IMAGE, removePlaceAfterValidation)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .hasCauseInstanceOf(DataIntegrityViolationException.class)
+                .satisfies(ex -> assertError(ex, ErrorCode.COMMON_INTERNAL_ERROR));
         assertThat(postCount()).isZero();
         assertThat(files()).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void unknownCompletionChecksActualDatabaseOutcomeBeforeDeletingFiles(boolean committed) {
+        // 실제 MySQL에서 커밋 또는 롤백한 직후 응답 유실을 모의해 Spring에 STATUS_UNKNOWN을 전달한다.
+        var manager = new DataSourceTransactionManager(dataSource) {
+            @Override
+            protected void doCommit(DefaultTransactionStatus status) {
+                if (committed) {
+                    super.doCommit(status);
+                } else {
+                    super.doRollback(status);
+                }
+                throw new TransactionSystemException("commit reply lost");
+            }
+        };
+        var created = new AtomicReference<PostDetailResponse>();
+        assertThatThrownBy(() -> new TransactionTemplate(manager).executeWithoutResult(status ->
+                created.set(commands.createPost(701, REQUEST, List.of(IMAGE, IMAGE)))))
+                .isInstanceOf(TransactionSystemException.class).hasMessage("commit reply lost");
+
+        var post = created.get();
+        assertThat(postCount()).isEqualTo(committed ? 1 : 0);
+        for (var image : post.images()) {
+            assertThat(Files.exists(path(image))).isEqualTo(committed);
+        }
+        if (committed) {
+            commands.deletePost(701, post.postId());
+            assertThat(mapper.selectStoredPostId(post.postId())).isEqualTo(post.postId());
+        }
+    }
+
+    @Test
+    void independentCheckDoesNotMistakePendingInsertForRollback() {
+        var check = new TransactionTemplate(transactions);
+        check.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var post = createPost();
+            assertThatThrownBy(() -> check.execute(s -> mapper.selectStoredPostId(post.postId())))
+                    .isInstanceOf(DataAccessException.class)
+                    .rootCause().isInstanceOfSatisfying(SQLException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(3572)); // ER_LOCK_NOWAIT
+            status.setRollbackOnly();
+        });
     }
 
     @Test

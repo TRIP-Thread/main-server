@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -41,9 +43,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 @ExtendWith(MockitoExtension.class)
@@ -194,7 +202,7 @@ class FeedCommandServiceImplTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void cleansBothFilesEvenIfCommitOrRollbackThrows(boolean commit) {
+    void cleansBothFilesOnConfirmedFailureAndPreservesTransactionCause(boolean commit) {
         var write = new SimpleTransactionStatus();
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus(), write);
         prepareUpload();
@@ -202,12 +210,59 @@ class FeedCommandServiceImplTest {
         var failure = new TransactionSystemException("database failure");
         if (commit) {
             when(mapper.insertImages(eq(55L), anyList())).thenReturn(2);
-            doNothing().doThrow(failure).when(transactions).commit(any());
+            when(mapper.selectStoredPostId(55)).thenReturn(null);
+            doNothing().doThrow(failure).doNothing().when(transactions).commit(any());
         } else {
             doThrow(failure).when(transactions).rollback(write);
         }
-        assertThatThrownBy(this::upload).isSameAs(failure);
+        assertDatabaseFailure(failure);
         verifyCleanup();
+    }
+
+    @Test
+    void translatesImageInsertFailureAndSkipsCommitCheck() {
+        prepareUpload();
+        prepareInsert();
+        var failure = new DataIntegrityViolationException("failed insert");
+        when(mapper.insertImages(eq(55L), anyList())).thenThrow(failure);
+        assertDatabaseFailure(failure);
+        verifyCleanup();
+        verify(mapper, never()).selectStoredPostId(55);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void unknownCompletionAndCatchKeepFilesWhenPostExistsOrCheckFails(boolean exists) {
+        prepareUpload();
+        prepareInsert();
+        when(mapper.insertImages(eq(55L), anyList())).thenReturn(2);
+        if (exists) {
+            when(mapper.selectStoredPostId(55)).thenReturn(55L);
+        } else {
+            when(mapper.selectStoredPostId(55)).thenThrow(new DataAccessResourceFailureException("offline"));
+        }
+        var failure = new TransactionSystemException("commit reply lost");
+        doNothing().doAnswer(call -> {
+            TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_UNKNOWN);
+            throw failure;
+        }).doNothing().when(transactions).commit(any());
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertDatabaseFailure(failure);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verify(transactions).getTransaction(argThat(definition ->
+                definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_REQUIRES_NEW));
+        verify(mapper).selectStoredPostId(55);
+        verify(storage, never()).deleteQuietly(any());
+    }
+
+    private void assertDatabaseFailure(RuntimeException cause) {
+        assertThatThrownBy(this::upload).hasCause(cause).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.COMMON_INTERNAL_ERROR);
+            assertThat(ex.getMessage()).isEqualTo(ErrorCode.COMMON_INTERNAL_ERROR.getMessage());
+        });
     }
 
     @Test

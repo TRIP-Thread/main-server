@@ -30,6 +30,8 @@ public interface FeedCommandMapper {
 
     int insertImages(@Param("postId") long postId, @Param("images") List<NewImage> images);
 
+    Long selectStoredPostId(long postId);
+
     LockedPost selectPostForUpdate(long postId);
 
     void updateContent(@Param("postId") long postId, @Param("content") String content);

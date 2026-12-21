@@ -1,6 +1,8 @@
 package com.tripthread.domain.ai.service;
 
 import com.tripthread.domain.place.dto.SeedPlace;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -44,7 +46,8 @@ public class AiContentGenerationServiceImpl implements AiContentGenerationServic
     private static final Pattern REVIEW = Pattern.compile(
             "(?:^|\\s)(?:제가|저는|나는|내가|우리는|저희|내돈내산)|다녀왔|다녀온|다녀와|"
             + "(?:먹어|가|가서|들러|방문해|마셔|체험해)\\s*봤|직접\\s*(?:가|먹|방문)|"
-            + "(?:방문|여행)했|했어요|더라고|느꼈|맛있었|좋았어요|가보니|가봤|먹어보니|다녀오니");
+            + "(?:방문|여행)했|했어요|더라고|느꼈|맛있었|좋았어요|가보니|가봤|먹어보니|다녀오니"
+            + "|(?<![가-힣])(?:갔|먹었|마셨|들렀|찍었)(?:다|어요|어|습니다|죠|네요|는데|고)(?![가-힣])");
     private static final Pattern SENTENCE = Pattern.compile("[.!?。]+(?=\\s|$)");
     private final ChatModel chat;
     private final ObjectMapper json;
@@ -63,7 +66,7 @@ public class AiContentGenerationServiceImpl implements AiContentGenerationServic
     @Override
     public String configuredModel() {
         if (!configured || model.isBlank() || model.length() > 100) {
-            throw new IllegalStateException("AI 키와 모델 설정을 확인하세요.");
+            throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR, "AI 키와 모델 설정을 확인하세요.");
         }
         return model;
     }

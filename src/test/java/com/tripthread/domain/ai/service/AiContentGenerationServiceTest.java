@@ -85,6 +85,21 @@ class AiContentGenerationServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"가게에 갔어요. 커피가 있다.", "가게에는 커피가 있다. 커피를 마셨다.", "가게에는 국수가 있다. 국수를 먹었다."})
+    void rejectsBasicPastVisitExpressionsInSummaryAndFeed(String text) {
+        respond(text);
+        assertThatThrownBy(() -> ai.generatePlaceSummary(place)).hasMessageContaining("체험 표현");
+        assertThatThrownBy(() -> ai.generateInitialFeed(List.of(place))).hasMessageContaining("체험 표현");
+    }
+
+    @Test
+    void allowsSuggestionsWithoutClaimingAVisit() {
+        String text = "가게에 가면 커피 한 잔 마시고 가자.";
+        respond(text);
+        assertThat(ai.generateInitialFeed(List.of(place)).text()).isEqualTo(text);
+    }
+
     @Test
     void excludesDisputedLocationsAndKeepsTheRealAlias() {
         var mountain = attraction("가문이오름(감은이오름)", "제주시 구좌읍에 있는 봉우리다. 숲이 울창하다. 근처에 다른 오름이 있다.");

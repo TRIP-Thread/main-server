@@ -5,6 +5,7 @@ server:
 spring:
   ai:
     openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
       chat:
         timeout: 30s
         max-retries: 0

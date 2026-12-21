@@ -29,7 +29,8 @@ final class SeedContentPolicy {
             "(^|(?<=[.!?。] ))(?:소개문|설명문|원문)에 따르면,?\\s+");
     private static final Pattern SLOPE = Pattern.compile("가파르|가파른|완만|경사도|등반 난이도|오르기 쉽");
     private static final Pattern PRICE = Pattern.compile(
-            "저렴|가성비|합리적(?:인)?\\s*가격|가격이?\\s*(?:싸|비싸|착한)|\\d[0-9,]*\\s*(?:만|천)?원(?!단)");
+            "저렴|가성비|합리적(?:인)?\\s*가격|가격이?\\s*(?:싸|비싸|착한)"
+            + "|(?<![0-9,]),*[0-9][0-9,]*+\\s*+(?:만|천)?원(?!단)");
     private static final Pattern TRAVEL_TIME = Pattern.compile(
             "(?:도보|차로|자동차로|차량으로|걸어서|걸어|이동|소요)[^.!?]{0,12}\\d+\\s*(?:시간|분)"
             + "|\\d+\\s*(?:시간|분)(?:가량|정도|쯤|여|이면|만에|\\s)*(?:걸리|걸려|소요|거리|이동|걷|걸으|오르|올라|도착|도달|내외)");
@@ -146,7 +147,8 @@ final class SeedContentPolicy {
             // DB의 전체 이름과 정확히 일치하는 반복만 축약한다. 서로 다른 별칭은 그대로 둔다.
             String name = Pattern.quote(place.name());
             String copy = "(?:\\s*[(（]\\s*" + name + "\\s*[)）]|\\s+" + name + ")";
-            text = text.replaceAll(name + copy + "+", Matcher.quoteReplacement(place.name()));
+            // 반복을 되돌려 검사할 필요가 없으므로 긴 응답에서 정규식 스택이 깊어지지 않게 한다.
+            text = text.replaceAll(name + copy + "++", Matcher.quoteReplacement(place.name()));
         }
         return text;
     }

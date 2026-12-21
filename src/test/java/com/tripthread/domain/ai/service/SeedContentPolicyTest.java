@@ -2,9 +2,11 @@ package com.tripthread.domain.ai.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.tripthread.domain.place.dto.SeedPlace;
 import com.tripthread.domain.place.enums.PlaceCategory;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,6 +54,19 @@ class SeedContentPolicyTest {
         assertThat(SeedContentPolicy.summaryFacts(p).description()).isEqualTo(cooking);
         assertThatThrownBy(() -> SeedContentPolicy.validateSummary(sentence, p)).hasMessageContaining("이동 시간 또는 가격");
         SeedContentPolicy.validateSummary(cooking, p);
+    }
+
+    @Test
+    void normalizesLongRunsOfTheSamePlaceName() {
+        assertThat(SeedContentPolicy.normalize("가게 ".repeat(8192) + "가게는 카페다.", List.of(place(null))))
+                .isEqualTo("가게는 카페다.");
+    }
+
+    @Test
+    void scansLongNonPriceNumbersWithoutRescanningFromEachDigit() {
+        String description = "번호는 " + "123,".repeat(20_000) + "123이다.";
+        assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> assertThat(SeedContentPolicy.summaryFacts(place(description)).description()).isEqualTo(description));
     }
 
     @Test

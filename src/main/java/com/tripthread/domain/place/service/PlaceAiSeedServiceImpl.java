@@ -2,6 +2,8 @@ package com.tripthread.domain.place.service;
 
 import com.tripthread.domain.place.dto.SeedPlace;
 import com.tripthread.domain.place.mapper.PlaceAiSeedMapper;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -26,7 +28,7 @@ public class PlaceAiSeedServiceImpl implements PlaceAiSeedService {
     @Transactional
     public boolean saveInitialSummary(long placeId, String text, String model) {
         if (mapper.lockPlace(placeId) == null) {
-            throw new IllegalStateException("요약 대상 장소 누락");
+            throw new BusinessException(ErrorCode.PLACE_NOT_FOUND, "요약 대상 장소 누락");
         }
         return mapper.insertMissingSummary(placeId, text, model) == 1;
     }
@@ -42,11 +44,11 @@ public class PlaceAiSeedServiceImpl implements PlaceAiSeedService {
     public void lockFeedSelection(List<SeedPlace> selection) {
         // 모든 시더가 같은 서귀포시 첫 행을 먼저 잠근 뒤 최신 장소와 피드를 재검사한다.
         if (mapper.lockFeedAnchor() == null) {
-            throw new IllegalStateException("피드 대상 장소 누락");
+            throw new BusinessException(ErrorCode.PLACE_NOT_FOUND, "피드 대상 장소 누락");
         }
         for (SeedPlace place : selection) {
             if (!place.equals(mapper.lockPlace(place.id()))) {
-                throw new IllegalStateException("피드 생성 중 장소 정보 변경");
+                throw new BusinessException(ErrorCode.COMMON_INVALID_INPUT, "피드 생성 중 장소 정보 변경");
             }
         }
     }

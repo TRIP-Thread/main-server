@@ -1,16 +1,18 @@
 package com.tripthread.domain.ai.service;
 
 import com.openai.errors.OpenAIServiceException;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import java.io.InterruptedIOException;
 import java.net.http.HttpTimeoutException;
 import java.util.concurrent.TimeoutException;
 
-public final class AiGenerationFailure extends RuntimeException {
+public final class AiGenerationFailure extends BusinessException {
     private final boolean timeout;
     private final boolean stop;
 
     AiGenerationFailure(String reason, boolean timeout, boolean stop) {
-        super(reason);
+        super(ErrorCode.COMMON_INTERNAL_ERROR, reason);
         this.timeout = timeout;
         this.stop = stop;
     }

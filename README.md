@@ -146,6 +146,7 @@ $env:TRIP_PERIOD_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
 ## 서귀포시 초기 AI 장소 요약과 추천 피드
 
 `local,bootstrap`에서 한 번에 한 대상만 실행합니다. 기존 장소 명령은 `--app.bootstrap.target=places`를 생략해도 됩니다.
+같은 DB에서는 장소 수집·갱신을 끝낸 뒤 AI 요약과 피드를 실행합니다.
 AI 작업은 TourAPI 설정이나 회차 폴더가 필요 없습니다. `local`만 활성화할 때는 시더가 실행되지 않습니다.
 
 1. 대상 DB와 AI 제공자, 모델, 잔여 한도를 확인합니다. Git에서 제외된 로컬 설정이나 환경변수로 키를 주입합니다.

@@ -3,6 +3,8 @@ package com.tripthread.domain.ai.service;
 import com.tripthread.domain.ai.enums.AiCallType;
 import com.tripthread.domain.ai.mapper.AiCallLogMapper;
 import com.tripthread.domain.ai.mapper.AiCallLogMapper.NewCall;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -37,7 +39,7 @@ public class AiCallLogServiceImpl implements AiCallLogService {
 
     private void checkUpdated(int count) {
         if (count != 1) {
-            throw new IllegalStateException("AI 호출 로그 상태 변경 실패");
+            throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR, "AI 호출 로그 상태 변경 실패");
         }
     }
 }

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.ai.mapper.AiItineraryMapper">
+
+    <select id="selectById" resultType="com.tripthread.domain.ai.mapper.AiItineraryMapper$ItineraryRow">
+        SELECT id AS ai_itinerary_id, trip_id, base_itinerary_id, status, title,
+               total_days, user_prompt, summary_reason, saved_at, created_at
+        FROM ai_itineraries
+        WHERE trip_id = #{tripId} AND id = #{aiItineraryId}
+    </select>
+
+    <sql id="orderedPlacements">
+        WHERE i.trip_id = #{tripId} AND i.id = #{aiItineraryId}
+        ORDER BY ip.day_number, ip.visit_order, ip.id
+    </sql>
+
+    <select id="selectPlaces" resultType="com.tripthread.domain.ai.mapper.AiItineraryMapper$PlaceRow">
+        SELECT ip.day_number, ip.visit_order, ip.place_id, p.name, p.category,
+               p.thumbnail_url, p.latitude, p.longitude, ip.reason
+        FROM ai_itineraries i
+        JOIN ai_itinerary_places ip ON ip.ai_itinerary_id = i.id
+        JOIN places p ON p.id = ip.place_id
+        <include refid="orderedPlacements"/>
+    </select>
+
+    <select id="selectPlacements" resultType="com.tripthread.domain.ai.dto.AiItinerarySnapshot$Placement">
+        SELECT ip.day_number, ip.visit_order, ip.place_id
+        FROM ai_itineraries i
+        JOIN ai_itinerary_places ip ON ip.ai_itinerary_id = i.id
+        <include refid="orderedPlacements"/>
+    </select>
+
+    <select id="selectSavedList" resultType="com.tripthread.domain.ai.mapper.AiItineraryMapper$SavedRow">
+        SELECT i.id AS ai_itinerary_id, i.title, i.total_days,
+               (SELECT COUNT(*) FROM ai_itinerary_places ip WHERE ip.ai_itinerary_id = i.id) AS place_count,
+               i.summary_reason,
+               CASE WHEN u.deleted_at IS NULL THEN u.nickname ELSE '탈퇴한 사용자' END AS saved_by_nickname,
+               i.saved_at, i.created_at
+        FROM ai_itineraries i
+        LEFT JOIN users u ON u.id = i.saved_by_user_id
+        WHERE i.trip_id = #{tripId} AND i.status = 'SAVED'
+        ORDER BY i.saved_at DESC, i.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countSaved" resultType="int">
+        SELECT COUNT(*) FROM ai_itineraries
+        WHERE trip_id = #{tripId} AND status = 'SAVED'
+    </select>
+
+    <update id="updateDraftToSaved">
+        UPDATE ai_itineraries
+        SET status = 'SAVED', title = COALESCE(#{title,jdbcType=VARCHAR}, title),
+            saved_by_user_id = #{userId}, saved_at = NOW()
+        WHERE trip_id = #{tripId} AND id = #{aiItineraryId} AND status = 'DRAFT'
+    </update>
+
+    <update id="updateSavedTitle">
+        UPDATE ai_itineraries SET title = #{title}
+        WHERE trip_id = #{tripId} AND id = #{aiItineraryId} AND status = 'SAVED'
+    </update>
+
+    <delete id="deleteSaved">
+        DELETE FROM ai_itineraries
+        WHERE trip_id = #{tripId} AND id = #{aiItineraryId} AND status = 'SAVED'
+    </delete>
+</mapper>

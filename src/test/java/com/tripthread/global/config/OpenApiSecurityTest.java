@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.chat.mapper.ChatMapper;
+import com.tripthread.domain.feed.mapper.PostWithdrawalMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.place.mapper.PlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
@@ -39,7 +40,7 @@ import org.springframework.transaction.PlatformTransactionManager;
         TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
         JavaMailSender.class, PlatformTransactionManager.class,
-        ChatMapper.class, TripChatMapper.class
+        ChatMapper.class, TripChatMapper.class, PostWithdrawalMapper.class
 })
 class OpenApiSecurityTest {
 
@@ -59,6 +60,18 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages/read'].post.summary")
                         .value("채팅 읽음 처리"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages/read'].post.requestBody").doesNotExist());
+    }
+
+    @Test
+    void publishesProfileWritesWithSingleImagePartAndInheritedBearerSecurity() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/nickname'].patch.summary").value("본인 닉네임 수정"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/profile-image'].patch.requestBody.content"
+                        + "['multipart/form-data'].schema.properties.image.format").value("binary"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/profile-image'].delete.summary").value("본인 프로필 사진 삭제"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/withdraw'].post.summary").value("회원 탈퇴"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/withdraw'].post.security").doesNotHaveJsonPath());
     }
 
     @Test

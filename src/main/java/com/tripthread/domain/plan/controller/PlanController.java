@@ -1,8 +1,13 @@
 package com.tripthread.domain.plan.controller;
 
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
 import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
+import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
+import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
 import com.tripthread.domain.plan.service.PlanService;
 import com.tripthread.global.response.ApiResponse;
 import com.tripthread.global.security.AuthPrincipal;
@@ -14,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,6 +41,39 @@ public class PlanController {
             @PathVariable Long tripId
     ) {
         return ApiResponse.ok(planService.getPlan(tripId, principal.userId()));
+    }
+
+    @PatchMapping("/places/{placeId}")
+    @Operation(summary = "공동 일정 장소 이동", description = "후보지 또는 DAY로 이동하고 원래 DAY의 방문 순서를 정리합니다.")
+    public ApiResponse<PlanPlaceChangeResponse> movePlace(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @PathVariable Long placeId,
+            @Valid @RequestBody MovePlanPlaceRequest request
+    ) {
+        return ApiResponse.ok(planService.movePlace(tripId, principal.userId(), placeId, request));
+    }
+
+    @PostMapping("/places/{placeId}/remove")
+    @Operation(summary = "공동 일정 장소 제거", description = "DAY 장소는 후보지로 복귀시키고 후보지는 일정에서 등록 해제합니다.")
+    public ApiResponse<PlanPlaceChangeResponse> removePlace(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @PathVariable Long placeId,
+            @Valid @RequestBody RemovePlanPlaceRequest request
+    ) {
+        return ApiResponse.ok(planService.removePlace(tripId, principal.userId(), placeId, request));
+    }
+
+    @PatchMapping("/days/{dayNumber}/order")
+    @Operation(summary = "DAY 방문 순서 변경", description = "해당 DAY의 전체 장소를 요청 배열 순서대로 배치합니다.")
+    public ApiResponse<ReorderPlanDayResponse> reorderDay(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @PathVariable Long dayNumber,
+            @Valid @RequestBody ReorderPlanDayRequest request
+    ) {
+        return ApiResponse.ok(planService.reorderDay(tripId, principal.userId(), dayNumber, request));
     }
 
     @PostMapping("/places")

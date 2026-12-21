@@ -19,18 +19,8 @@ public record AddPlanPlaceRequest(
             @JsonProperty("expectedVersion") JsonNode expectedVersion
     ) {
         return new AddPlanPlaceRequest(
-                readInteger(placeId, "placeId"), readInteger(dayNumber, "dayNumber"),
-                readInteger(expectedVersion, "expectedVersion")
+                PlanRequestJson.readInteger(placeId, "placeId"), PlanRequestJson.readInteger(dayNumber, "dayNumber"),
+                PlanRequestJson.readInteger(expectedVersion, "expectedVersion")
         );
-    }
-
-    private static Long readInteger(JsonNode value, String field) {
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
-            throw new IllegalArgumentException(field + " must be an integer in the long range");
-        }
-        return value.longValue();
     }
 }

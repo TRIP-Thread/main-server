@@ -39,4 +39,53 @@
         INSERT INTO trip_plan_places (trip_id, place_id, day_number, visit_order, added_by_user_id)
         VALUES (#{tripId}, #{placeId}, #{dayNumber,jdbcType=INTEGER}, #{visitOrder,jdbcType=INTEGER}, #{userId})
     </insert>
+
+    <resultMap id="placement" type="com.tripthread.domain.plan.domain.PlanPlacement">
+        <constructor>
+            <idArg column="place_id" javaType="java.lang.Long"/>
+            <arg column="day_number" javaType="java.lang.Integer"/>
+            <arg column="visit_order" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectPlacement" resultMap="placement">
+        SELECT place_id, day_number, visit_order
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND place_id = #{placeId}
+    </select>
+
+    <update id="updatePlacement">
+        UPDATE trip_plan_places
+        SET day_number = #{dayNumber,jdbcType=INTEGER}, visit_order = #{visitOrder,jdbcType=INTEGER}
+        WHERE trip_id = #{tripId} AND place_id = #{placeId}
+    </update>
+
+    <update id="compactVisitOrders">
+        UPDATE trip_plan_places
+        SET visit_order = visit_order - 1
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber} AND visit_order &gt; #{removedOrder}
+    </update>
+
+    <delete id="deletePlacement">
+        DELETE FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND place_id = #{placeId}
+    </delete>
+
+    <select id="selectDayPlaceIds" resultType="java.lang.Long">
+        SELECT place_id
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber}
+        ORDER BY visit_order, id
+    </select>
+
+    <update id="updateVisitOrders">
+        UPDATE trip_plan_places
+        SET visit_order = CASE place_id
+            <foreach collection="placeIds" item="placeId" index="index">
+                WHEN #{placeId} THEN (#{index} + 1)
+            </foreach>
+            ELSE visit_order
+        END
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber}
+    </update>
 </mapper>

@@ -1,9 +1,15 @@
 package com.tripthread.domain.plan.service;
 
+import com.tripthread.domain.plan.domain.PlanPlacement;
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
 import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
 import com.tripthread.domain.plan.dto.response.PlanPlace;
+import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
+import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
 import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.service.TripService;
@@ -13,6 +19,7 @@ import java.time.LocalDate;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,6 +84,89 @@ public class PlanServiceImpl implements PlanService {
                 ? AddPlanPlaceResponse.Status.CANDIDATE
                 : AddPlanPlaceResponse.Status.DAY;
         return new AddPlanPlaceResponse(request.placeId(), status, dayNumber, visitOrder, planningVersion);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanPlaceChangeResponse movePlace(
+            Long tripId, Long userId, Long placeId, MovePlanPlaceRequest request
+    ) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, userId);
+        long planningVersion = tripService.incrementPlanningVersion(trip, request.expectedVersion());
+        Integer dayNumber = validateDay(trip, request.dayNumber());
+        PlanPlacement placement = requirePlacement(tripId, placeId);
+        if (Objects.equals(placement.dayNumber(), dayNumber)) {
+            throw new BusinessException(ErrorCode.COMMON_INVALID_INPUT);
+        }
+
+        Integer visitOrder = dayNumber == null ? null : planScheduleMapper.nextVisitOrder(tripId, dayNumber);
+        planScheduleMapper.updatePlacement(tripId, placeId, dayNumber, visitOrder);
+        compactOriginalDay(tripId, placement);
+        return new PlanPlaceChangeResponse(
+                placeId, dayNumber == null ? PlanPlaceChangeResponse.Status.CANDIDATE : PlanPlaceChangeResponse.Status.DAY,
+                dayNumber, visitOrder, planningVersion
+        );
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanPlaceChangeResponse removePlace(
+            Long tripId, Long userId, Long placeId, RemovePlanPlaceRequest request
+    ) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, userId);
+        long planningVersion = tripService.incrementPlanningVersion(trip, request.expectedVersion());
+        PlanPlacement placement = requirePlacement(tripId, placeId);
+        PlanPlaceChangeResponse.Status status;
+        if (placement.dayNumber() == null) {
+            planScheduleMapper.deletePlacement(tripId, placeId);
+            status = PlanPlaceChangeResponse.Status.UNREGISTERED;
+        } else {
+            planScheduleMapper.updatePlacement(tripId, placeId, null, null);
+            compactOriginalDay(tripId, placement);
+            status = PlanPlaceChangeResponse.Status.CANDIDATE;
+        }
+        return new PlanPlaceChangeResponse(placeId, status, null, null, planningVersion);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ReorderPlanDayResponse reorderDay(
+            Long tripId, Long userId, Long dayNumber, ReorderPlanDayRequest request
+    ) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, userId);
+        long planningVersion = tripService.incrementPlanningVersion(trip, request.expectedVersion());
+        int targetDay = validateDay(trip, dayNumber);
+        List<Long> currentIds = planScheduleMapper.selectDayPlaceIds(tripId, targetDay);
+        List<Long> requestedIds = request.placeIds();
+        if (requestedIds.size() != currentIds.size()
+                || !new HashSet<>(requestedIds).equals(new HashSet<>(currentIds))) {
+            throw new BusinessException(ErrorCode.COMMON_INVALID_INPUT);
+        }
+        if (!requestedIds.isEmpty()) {
+            planScheduleMapper.updateVisitOrders(tripId, targetDay, requestedIds);
+        }
+        return new ReorderPlanDayResponse(targetDay, requestedIds, planningVersion);
+    }
+
+    private Integer validateDay(Trip trip, Long dayNumber) {
+        if (dayNumber != null && (dayNumber < 1 || dayNumber > trip.getTotalDays())) {
+            throw new BusinessException(ErrorCode.PLAN_INVALID_DAY_NUMBER);
+        }
+        return dayNumber == null ? null : Math.toIntExact(dayNumber);
+    }
+
+    private PlanPlacement requirePlacement(Long tripId, Long placeId) {
+        PlanPlacement placement = planScheduleMapper.selectPlacement(tripId, placeId);
+        if (placement == null) {
+            throw new BusinessException(ErrorCode.PLAN_PLACE_NOT_FOUND);
+        }
+        return placement;
+    }
+
+    private void compactOriginalDay(Long tripId, PlanPlacement placement) {
+        if (placement.dayNumber() != null) {
+            planScheduleMapper.compactVisitOrders(tripId, placement.dayNumber(), placement.visitOrder());
+        }
     }
 
     // Only registered places are retained. Jackson can read each day as it writes the JSON array.

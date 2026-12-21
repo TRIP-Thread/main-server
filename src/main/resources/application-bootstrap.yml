@@ -3,6 +3,11 @@ server:
   port: 0
 
 spring:
+  ai:
+    openai:
+      chat:
+        timeout: 30s
+        max-retries: 0
   devtools:
     restart:
       enabled: false

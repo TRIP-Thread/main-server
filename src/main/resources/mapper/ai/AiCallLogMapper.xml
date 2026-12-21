@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.ai.mapper.AiCallLogMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO ai_call_logs (call_type, status, model_name)
+        VALUES (#{type}, 'RUNNING', #{model})
+    </insert>
+
+    <update id="finish">
+        UPDATE ai_call_logs
+        SET status = #{status}, model_name = COALESCE(#{model}, model_name),
+            duration_ms = #{duration}, error_message = #{reason}, finished_at = NOW()
+        WHERE id = #{id} AND status = 'RUNNING'
+    </update>
+</mapper>

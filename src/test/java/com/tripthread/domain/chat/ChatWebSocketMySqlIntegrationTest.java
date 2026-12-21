@@ -1,6 +1,7 @@
 package com.tripthread.domain.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.security.JwtProperties;
@@ -15,18 +16,30 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.messaging.support.AbstractMessageChannel;
+import org.springframework.messaging.support.ExecutorChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -44,6 +57,8 @@ class ChatWebSocketMySqlIntegrationTest extends ChatMySqlTestSupport {
     @LocalServerPort private int port;
     @Autowired private ObjectMapper json;
     @Autowired private SimpUserRegistry users;
+    @Autowired private SimpleBrokerMessageHandler broker;
+    @Autowired @Qualifier("clientInboundChannel") private AbstractMessageChannel inbound;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private JwtProperties jwtProperties;
 
@@ -207,6 +222,59 @@ class ChatWebSocketMySqlIntegrationTest extends ChatMySqlTestSupport {
         }
     }
 
+    @Test
+    void subscriptionWaitsForBrokerRegistrationEvenAfterUserRegistryHasPublishedIt() throws Exception {
+        User owner = user();
+        long tripId = trip(owner);
+        String destination = topic(tripId);
+        CountDownLatch reachedBroker = new CountDownLatch(1);
+        CountDownLatch allowRegistration = new CountDownLatch(1);
+        ExecutorChannelInterceptor blocker = new ExecutorChannelInterceptor() {
+            @Override
+            public Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
+                if (handler == broker
+                        && SimpMessageHeaderAccessor.getMessageType(message.getHeaders()) == SimpMessageType.SUBSCRIBE
+                        && destination.equals(SimpMessageHeaderAccessor.getDestination(message.getHeaders()))) {
+                    reachedBroker.countDown();
+                    try {
+                        if (!allowRegistration.await(5, TimeUnit.SECONDS)) {
+                            throw new AssertionError("Timed out waiting to release test subscription");
+                        }
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(ex);
+                    }
+                }
+                return message;
+            }
+        };
+        inbound.addInterceptor(blocker);
+        try (Client client = connect(owner, tripId); var executor = Executors.newSingleThreadExecutor()) {
+            var subscribed = executor.submit(() -> {
+                client.subscribe(destination);
+                return null;
+            });
+            try {
+                assertThat(reachedBroker.await(5, TimeUnit.SECONDS)).isTrue();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (users.findSubscriptions(sub -> destination.equals(sub.getDestination())).isEmpty()) {
+                    assertThat(System.nanoTime()).isLessThan(deadline);
+                    Thread.sleep(10);
+                }
+                assertThatThrownBy(() -> subscribed.get(200, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+            } finally {
+                allowRegistration.countDown();
+            }
+            subscribed.get(5, TimeUnit.SECONDS);
+            client.send(tripId, "{\"content\":\"after broker registration\"}");
+            assertThat(client.message().get("content").stringValue()).isEqualTo("after broker registration");
+        } finally {
+            allowRegistration.countDown();
+            inbound.removeInterceptor(blocker);
+        }
+    }
+
     private String topic(long tripId) {
         return "/topic/trips/" + tripId + "/messages";
     }
@@ -250,12 +318,28 @@ class ChatWebSocketMySqlIntegrationTest extends ChatMySqlTestSupport {
             String id = UUID.randomUUID().toString();
             raw("SUBSCRIBE\nid:" + id + "\ndestination:" + destination + "\n\n");
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (users.findSubscriptions(subscription -> id.equals(subscription.getId())).isEmpty()) {
+            while (!isBrokerSubscriptionReady(id, destination)) {
                 if (System.nanoTime() > deadline) {
-                    throw new AssertionError("Subscription was not registered: " + destination + "; frames=" + frames);
+                    throw new AssertionError("Broker subscription was not registered: " + destination + "; frames=" + frames);
                 }
                 Thread.sleep(10);
             }
+        }
+
+        private boolean isBrokerSubscriptionReady(String id, String destination) {
+            for (var subscription : users.findSubscriptions(sub -> id.equals(sub.getId()))) {
+                String sessionId = subscription.getSession().getId();
+                String brokerDestination = "/user/queue/errors".equals(destination)
+                        ? "/queue/errors-user" + sessionId : destination;
+                var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+                headers.setDestination(brokerDestination);
+                var lookup = MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders());
+                var registered = broker.getSubscriptionRegistry().findSubscriptions(lookup);
+                if (registered.getOrDefault(sessionId, List.of()).contains(id)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         Frame next(String command) throws Exception {

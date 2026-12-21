@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.place.mapper.PlaceAiSeedMapper">
+
+    <sql id="target">
+        external_provider = 'TOUR_API' AND region = '제주특별자치도 서귀포시'
+    </sql>
+
+    <sql id="places">
+        SELECT id, name, category, address, description, latitude, longitude, thumbnail_url
+        FROM places p WHERE <include refid="target"/>
+    </sql>
+
+    <select id="selectPlaces" resultType="com.tripthread.domain.place.dto.SeedPlace">
+        <include refid="places"/>
+        <if test="missingOnly">
+            AND NOT EXISTS (SELECT 1 FROM place_ai_summaries s WHERE s.place_id = p.id)
+        </if>
+        ORDER BY id
+    </select>
+
+    <select id="lockPlace" resultType="com.tripthread.domain.place.dto.SeedPlace">
+        <include refid="places"/> AND id = #{id} FOR UPDATE
+    </select>
+
+    <select id="lockFeedAnchor" resultType="long">
+        SELECT id FROM places WHERE <include refid="target"/> ORDER BY id LIMIT 1 FOR UPDATE
+    </select>
+
+    <insert id="insertMissingSummary">
+        INSERT INTO place_ai_summaries
+            (place_id, summary_text, summary_type, source_post_count, model_name, generated_at)
+        SELECT #{placeId}, #{text}, 'INITIAL', 0, #{model}, NOW()
+        WHERE NOT EXISTS (SELECT 1 FROM place_ai_summaries WHERE place_id = #{placeId})
+    </insert>
+</mapper>

@@ -16,8 +16,9 @@ spring:
   ai:
     openai:
       api-key: your-openai-or-gms-api-key
-      # SSAFY GMS 사용 시 GMS OpenAI 호환 Base URL로 변경하세요.
-      base-url: https://api.openai.com
+      # SSAFY GMS 키를 사용할 때의 호환 Base URL
+      # https://gms.ssafy.io/gmsapi/api.openai.com/v1
+      base-url: https://api.openai.com/v1
       chat:
         options:
           model: gpt-4o-mini

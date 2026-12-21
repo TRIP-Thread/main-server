@@ -143,6 +143,58 @@ $env:TRIP_PERIOD_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
 .\mvnw.cmd -B "-Dtest=TripPeriodMySqlIntegrationTest" test
 ```
 
+## 서귀포시 초기 AI 장소 요약과 추천 피드
+
+`local,bootstrap`에서 한 번에 한 대상만 실행합니다. 기존 장소 명령은 `--app.bootstrap.target=places`를 생략해도 됩니다.
+같은 DB에서는 장소 수집·갱신을 끝낸 뒤 AI 요약과 피드를 실행합니다.
+AI 작업은 TourAPI 설정이나 회차 폴더가 필요 없습니다. `local`만 활성화할 때는 시더가 실행되지 않습니다.
+
+1. 대상 DB와 AI 제공자, 모델, 잔여 한도를 확인합니다. Git에서 제외된 로컬 설정이나 환경변수로 키를 주입합니다.
+   Spring AI 2.0.2에서는 기본 주소에 `/v1`까지 포함합니다. 사용하는 키와 모델에 맞춰
+   OpenAI는 `https://api.openai.com/v1`, SSAFY GMS는 `https://gms.ssafy.io/gmsapi/api.openai.com/v1`로 설정합니다.
+2. 먼저 `sample`로 요약 6건(분류별 최대 2건)과 피드 4건(분류별 단건과 코스 1건)을 별도로 확인합니다.
+   실제 호출 비용이 발생하고 `ai_call_logs`가 기록됩니다. 요약·게시물·이미지는 저장하지 않습니다.
+3. 콘솔의 장소 ID로 사실관계와 장소명을 대조합니다. 요약은 객관적인 두 문장으로 요청하며 검증 기준은 2~3문장입니다.
+   피드는 친구에게 여행을 제안하는 말투, 줄바꿈, 코스 순서, 실제 방문 후기처럼 읽히는 표현이 없는지 확인합니다.
+   표본은 고정된 결과를 저장하지 않으므로 전체 실행 시 문구가 달라질 수 있습니다.
+
+```powershell
+$target = 'summaries' # 다음 실행은 'feeds'
+$mode = 'sample'
+$limit = 6 # 피드 표본은 4
+$baseUrl = 'https://api.openai.com/v1' # SSAFY GMS는 'https://gms.ssafy.io/gmsapi/api.openai.com/v1'
+.\mvnw.cmd -B spring-boot:run `
+  "-Dspring-boot.run.profiles=local,bootstrap" `
+  "-Dspring-boot.run.jvmArguments=-Dspring.devtools.restart.enabled=false" `
+  "-Dspring-boot.run.arguments=--app.bootstrap.target=$target --app.bootstrap.$target.mode=$mode --app.bootstrap.$target.max-requests=$limit --spring.ai.openai.chat.base-url=$baseUrl"
+```
+
+각 실행 집계를 확인한 뒤 Ctrl+C로 종료합니다. 표본 승인 후에만 `$mode = 'full'`로 변경하고
+대상별 호출 상한을 지정해 같은 명령을 실행합니다. 상한을 생략하면 선정된 전체를 처리합니다.
+
+- 요약은 서귀포시 TourAPI 장소 중 어떤 유형의 요약도 없는 행만 생성합니다.
+- 피드는 관광지·카페·음식점 각 5건, 관광지와 카페 2건, 관광지와 음식점 1건, 세 분류 코스 2건입니다.
+  코스의 모든 장소 간 직선거리는 5km 이내입니다. 기존 AI 피드에 사용된 장소와 이미지 URL은 제외합니다.
+  논리 삭제 이력도 포함하며 후보가 부족하면 해당 구성을 줄이고 경고합니다.
+- 피드는 AI 생성으로 표시합니다. 친구에게 여행을 제안하는 짧은 SNS 대화체로 작성하고, 본문의 줄바꿈을 보존합니다.
+  장소 정보는 등록된 자료를 바탕으로 쓰며, 실제 방문·시식 경험을 꾸며내는 문구는 허용하지 않습니다.
+- DB 트랜잭션 밖에서 순차 호출합니다. 제한 시간은 30초이며 자동 재시도는 끕니다.
+  타임아웃·형식 오류는 해당 건을 건너뛰고 인증·한도·저장 오류는 중단합니다.
+  `failed`, `skipped`, `unprocessed`와 호출 로그를 확인하고 원인을 해결한 뒤 재실행합니다.
+  강제 종료로 남은 `RUNNING`은 생성 완료로 간주하지 않습니다.
+
+### 격리 MySQL 검증
+
+매번 비어 있는 전용 `place_it_ai_*` 스키마와 테스트 계정을 준비합니다.
+테스트는 필요한 테이블만 생성하며 이미지 삽입 실패 검증을 위해 해당 스키마의 TRIGGER 권한을 사용합니다.
+바이너리 로그 설정으로 트리거 생성이 제한되는 환경에서는 `--skip-log-bin`을 지정한 별도의 테스트 MySQL 인스턴스를 사용합니다.
+접속 정보는 `AI_SEED_IT_DB_URL`(예시 `jdbc:mysql://localhost:3306/place_it_ai_001`),
+`AI_SEED_IT_DB_USERNAME`, `AI_SEED_IT_DB_PASSWORD`로 전달합니다. LLM 응답은 모의 처리합니다.
+
+```powershell
+.\mvnw.cmd -B "-Dtest=BootstrapTargetTest,InitialFeedSelectorTest,AiContentGenerationServiceTest,AiSeedMySqlIntegrationTest" test
+```
+
 ## Documentation (SSOT)
 
 - 협업 규칙 및 Git 컨벤션: [`TRIP-Thread/.github/CONTRIBUTION.md`](https://github.com/TRIP-Thread/.github/blob/main/CONTRIBUTION.md)

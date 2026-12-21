@@ -13,6 +13,13 @@ public interface PlanScheduleMapper {
 
     boolean existsPlace(Long placeId);
 
+    List<Long> selectDayPlaceIds(@Param("tripId") Long tripId, @Param("dayNumber") int dayNumber);
+
+    void updateVisitOrders(
+            @Param("tripId") Long tripId, @Param("dayNumber") int dayNumber,
+            @Param("placeIds") List<Long> placeIds
+    );
+
     PlanPlacement selectPlacement(@Param("tripId") Long tripId, @Param("placeId") Long placeId);
 
     void updatePlacement(

@@ -3,9 +3,11 @@ package com.tripthread.domain.plan.controller;
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
 import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
+import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
 import com.tripthread.domain.plan.service.PlanService;
 import com.tripthread.global.response.ApiResponse;
 import com.tripthread.global.security.AuthPrincipal;
@@ -61,6 +63,17 @@ public class PlanController {
             @Valid @RequestBody RemovePlanPlaceRequest request
     ) {
         return ApiResponse.ok(planService.removePlace(tripId, principal.userId(), placeId, request));
+    }
+
+    @PatchMapping("/days/{dayNumber}/order")
+    @Operation(summary = "DAY 방문 순서 변경", description = "해당 DAY의 전체 장소를 요청 배열 순서대로 배치합니다.")
+    public ApiResponse<ReorderPlanDayResponse> reorderDay(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @PathVariable Long dayNumber,
+            @Valid @RequestBody ReorderPlanDayRequest request
+    ) {
+        return ApiResponse.ok(planService.reorderDay(tripId, principal.userId(), dayNumber, request));
     }
 
     @PostMapping("/places")

@@ -4,10 +4,12 @@ import com.tripthread.domain.plan.domain.PlanPlacement;
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
 import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
 import com.tripthread.domain.plan.dto.response.PlanPlace;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
+import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
 import com.tripthread.domain.trip.domain.Trip;
 import com.tripthread.domain.trip.service.TripService;
@@ -17,6 +19,7 @@ import java.time.LocalDate;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -123,6 +126,26 @@ public class PlanServiceImpl implements PlanService {
             status = PlanPlaceChangeResponse.Status.CANDIDATE;
         }
         return new PlanPlaceChangeResponse(placeId, status, null, null, planningVersion);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ReorderPlanDayResponse reorderDay(
+            Long tripId, Long userId, Long dayNumber, ReorderPlanDayRequest request
+    ) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, userId);
+        long planningVersion = tripService.incrementPlanningVersion(trip, request.expectedVersion());
+        int targetDay = validateDay(trip, dayNumber);
+        List<Long> currentIds = planScheduleMapper.selectDayPlaceIds(tripId, targetDay);
+        List<Long> requestedIds = request.placeIds();
+        if (requestedIds.size() != currentIds.size()
+                || !new HashSet<>(requestedIds).equals(new HashSet<>(currentIds))) {
+            throw new BusinessException(ErrorCode.COMMON_INVALID_INPUT);
+        }
+        if (!requestedIds.isEmpty()) {
+            planScheduleMapper.updateVisitOrders(tripId, targetDay, requestedIds);
+        }
+        return new ReorderPlanDayResponse(targetDay, requestedIds, planningVersion);
     }
 
     private Integer validateDay(Trip trip, Long dayNumber) {

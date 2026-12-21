@@ -70,4 +70,22 @@
         DELETE FROM trip_plan_places
         WHERE trip_id = #{tripId} AND place_id = #{placeId}
     </delete>
+
+    <select id="selectDayPlaceIds" resultType="java.lang.Long">
+        SELECT place_id
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber}
+        ORDER BY visit_order, id
+    </select>
+
+    <update id="updateVisitOrders">
+        UPDATE trip_plan_places
+        SET visit_order = CASE place_id
+            <foreach collection="placeIds" item="placeId" index="index">
+                WHEN #{placeId} THEN (#{index} + 1)
+            </foreach>
+            ELSE visit_order
+        END
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber}
+    </update>
 </mapper>

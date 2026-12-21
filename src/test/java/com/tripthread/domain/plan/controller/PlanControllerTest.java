@@ -10,7 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
+import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
 import com.tripthread.domain.plan.service.PlanService;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.CorsProperties;
@@ -22,6 +24,7 @@ import com.tripthread.global.security.CustomAuthenticationEntryPoint;
 import com.tripthread.global.security.JwtAuthenticationFilter;
 import com.tripthread.global.security.JwtProperties;
 import com.tripthread.global.security.JwtTokenProvider;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -147,6 +150,53 @@ class PlanControllerTest {
     void removalRejectsNonIntegerVersion(String version) throws Exception {
         mockMvc.perform(post(MOVE_URL + "/remove").header(HttpHeaders.AUTHORIZATION, authorization())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":" + version + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void returnsTheRequestedOrderAndNewVersion() throws Exception {
+        var ids = List.of(18L, 12L);
+        when(service.reorderDay(29L, 7L, 2L, new ReorderPlanDayRequest(ids, 4L)))
+                .thenReturn(new ReorderPlanDayResponse(2, ids, 5));
+        mockMvc.perform(patch("/api/v1/trips/29/plan/days/2/order")
+                        .header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"placeIds\":[18,12],\"expectedVersion\":4}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.dayNumber").value(2))
+                .andExpect(jsonPath("$.data.placeIds[0]").value(18))
+                .andExpect(jsonPath("$.data.placeIds[1]").value(12))
+                .andExpect(jsonPath("$.data.planningVersion").value(5));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"expectedVersion\":4}", "{\"placeIds\":null,\"expectedVersion\":4}",
+            "{\"placeIds\":[null],\"expectedVersion\":4}", "{\"placeIds\":[0],\"expectedVersion\":4}",
+            "{\"placeIds\":[-1],\"expectedVersion\":4}", "{\"placeIds\":[12]}",
+            "{\"placeIds\":[],\"expectedVersion\":-1}", "{\"placeIds\":[],\"expectedVersion\":null}"
+    })
+    void validatesOrderFieldsAndEachPlaceId(String body) throws Exception {
+        mockMvc.perform(patch("/api/v1/trips/29/plan/days/2/order")
+                        .header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"placeIds\":\"12\",\"expectedVersion\":4}", "{\"placeIds\":[\"12\"],\"expectedVersion\":4}",
+            "{\"placeIds\":[1.5],\"expectedVersion\":4}", "{\"placeIds\":[true],\"expectedVersion\":4}",
+            "{\"placeIds\":[9223372036854775808],\"expectedVersion\":4}",
+            "{\"placeIds\":[],\"expectedVersion\":\"4\"}", "{\"placeIds\":[],\"expectedVersion\":4.5}"
+    })
+    void rejectsMalformedOrderTypes(String body) throws Exception {
+        mockMvc.perform(patch("/api/v1/trips/29/plan/days/2/order")
+                        .header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
         verifyNoInteractions(service);

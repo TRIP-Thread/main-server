@@ -55,7 +55,8 @@ JWT 서명 키는 32바이트 이상으로 만들어 로컬 설정의 `app.jwt.s
 
 ## 공동 일정 MySQL 통합 테스트
 
-`PlanMySqlIntegrationTest`는 공동 일정 조회, 후보지·DAY 추가, 동시 수정 충돌과 실패 시 롤백을 검증합니다.
+`PlanMySqlIntegrationTest`는 공동 일정 조회·추가·이동·제거·방문 순서 변경을 검증합니다.
+같은 버전의 동시 수정 충돌, 실패 시 롤백, 참여 권한, 공유 장소 참조 보존과 기간 변경 연동도 포함합니다.
 테스트 전용 `plan_it_*` 스키마에 [스키마 DDL](src/main/resources/db/schema.sql)을 적용합니다.
 적용할 때 `CREATE DATABASE`와 `USE`의 스키마명을 테스트 스키마명으로 바꿉니다.
 `PLAN_IT_DB_URL`이 해당 스키마를 가리킬 때만 이 테스트가 실행됩니다.

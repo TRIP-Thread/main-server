@@ -72,10 +72,11 @@ public class ChatServiceImpl implements ChatService {
         if (content.codePointCount(0, content.length()) > 1000) {
             throw new BusinessException(ErrorCode.CHAT_MESSAGE_TOO_LONG);
         }
-        StoredChatMessage stored = new StoredChatMessage();
-        stored.setTripId(tripId);
-        stored.setSenderUserId(userId);
-        stored.setContent(content);
+        StoredChatMessage stored = StoredChatMessage.builder()
+                .tripId(tripId)
+                .senderUserId(userId)
+                .content(content)
+                .build();
         mapper.insertText(stored);
         ChatMessage message = ChatMessage.from(mapper.selectById(stored.getId()));
         events.publishEvent(new ChatMessageCommitted(message));

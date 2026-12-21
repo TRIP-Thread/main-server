@@ -22,4 +22,8 @@ public interface TripMapper {
     );
 
     void softDelete(Long tripId);
+
+    int incrementPlanningVersionIfMatches(
+            @Param("tripId") Long tripId, @Param("expectedVersion") long expectedVersion
+    );
 }

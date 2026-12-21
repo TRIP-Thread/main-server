@@ -134,6 +134,17 @@ public class TripServiceImpl implements TripService {
         return tripMemberMapper.existsActiveMember(tripId, userId);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long incrementPlanningVersion(Trip lockedTrip, long expectedVersion) {
+        if (tripMapper.incrementPlanningVersionIfMatches(lockedTrip.getId(), expectedVersion) == 0) {
+            throw new BusinessException(
+                    ErrorCode.PLAN_VERSION_CONFLICT, Map.of("currentVersion", lockedTrip.getPlanningVersion())
+            );
+        }
+        return expectedVersion + 1;
+    }
+
     private boolean markMemberLeft(Long tripId, Long userId) {
         if (tripMemberMapper.markLeft(tripId, userId) == 0) {
             return false;

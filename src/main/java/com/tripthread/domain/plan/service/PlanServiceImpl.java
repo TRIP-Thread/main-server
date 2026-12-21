@@ -1,0 +1,107 @@
+package com.tripthread.domain.plan.service;
+
+import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
+import com.tripthread.domain.plan.dto.response.PlanPlace;
+import com.tripthread.domain.plan.dto.response.PlanResponse;
+import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
+import com.tripthread.domain.trip.domain.Trip;
+import com.tripthread.domain.trip.service.TripService;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
+import java.time.LocalDate;
+import java.util.AbstractList;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.RandomAccess;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class PlanServiceImpl implements PlanService {
+
+    private final TripService tripService;
+    private final PlanScheduleMapper planScheduleMapper;
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PlanResponse getPlan(Long tripId, Long userId) {
+        Trip trip = tripService.requireActiveMember(tripId, userId);
+        List<PlanPlace> candidates = new ArrayList<>();
+        Map<Integer, List<PlanPlace>> placesByDay = new HashMap<>();
+        for (PlanPlace place : planScheduleMapper.selectPlaces(tripId)) {
+            if (place.dayNumber() == null) {
+                candidates.add(place);
+            } else {
+                placesByDay.computeIfAbsent(place.dayNumber(), day -> new ArrayList<>()).add(place);
+            }
+        }
+
+        int totalDays = Math.toIntExact(trip.getTotalDays());
+        LocalDate startDate = trip.getStartDate();
+        return new PlanResponse(
+                tripId, startDate, trip.getEndDate(), totalDays, trip.getPlanningVersion(), candidates,
+                new PlanDays(startDate, totalDays, placesByDay)
+        );
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AddPlanPlaceResponse addPlace(Long tripId, Long userId, AddPlanPlaceRequest request) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, userId);
+        long planningVersion = tripService.incrementPlanningVersion(trip, request.expectedVersion());
+        Long requestedDay = request.dayNumber();
+        if (requestedDay != null && (requestedDay < 1 || requestedDay > trip.getTotalDays())) {
+            throw new BusinessException(ErrorCode.PLAN_INVALID_DAY_NUMBER);
+        }
+        if (!planScheduleMapper.existsPlace(request.placeId())) {
+            throw new BusinessException(ErrorCode.PLACE_NOT_FOUND);
+        }
+
+        Integer dayNumber = requestedDay == null ? null : requestedDay.intValue();
+        Integer visitOrder = dayNumber == null ? null : planScheduleMapper.nextVisitOrder(tripId, dayNumber);
+        try {
+            planScheduleMapper.insertPlace(tripId, request.placeId(), dayNumber, visitOrder, userId);
+        } catch (DuplicateKeyException exception) {
+            throw new BusinessException(ErrorCode.PLAN_PLACE_ALREADY_EXISTS);
+        }
+
+        AddPlanPlaceResponse.Status status = dayNumber == null
+                ? AddPlanPlaceResponse.Status.CANDIDATE
+                : AddPlanPlaceResponse.Status.DAY;
+        return new AddPlanPlaceResponse(request.placeId(), status, dayNumber, visitOrder, planningVersion);
+    }
+
+    // Only registered places are retained. Jackson can read each day as it writes the JSON array.
+    private static final class PlanDays extends AbstractList<PlanResponse.Day> implements RandomAccess {
+
+        private final LocalDate startDate;
+        private final int totalDays;
+        private final Map<Integer, List<PlanPlace>> placesByDay;
+
+        private PlanDays(LocalDate startDate, int totalDays, Map<Integer, List<PlanPlace>> placesByDay) {
+            this.startDate = startDate;
+            this.totalDays = totalDays;
+            this.placesByDay = placesByDay;
+        }
+
+        @Override
+        public PlanResponse.Day get(int index) {
+            Objects.checkIndex(index, totalDays);
+            int dayNumber = index + 1;
+            return new PlanResponse.Day(dayNumber, startDate.plusDays(index), placesByDay.getOrDefault(dayNumber, List.of()));
+        }
+
+        @Override
+        public int size() {
+            return totalDays;
+        }
+    }
+}

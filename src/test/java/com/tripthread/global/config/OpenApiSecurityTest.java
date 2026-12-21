@@ -10,6 +10,7 @@ import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
+import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
 import com.tripthread.domain.trip.mapper.TripListMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
@@ -37,6 +38,20 @@ class OpenApiSecurityTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private PlanScheduleMapper planScheduleMapper;
+
+    @Test
+    void publishesPlanOperations() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/plan'].get.summary").value("공동 일정 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/plan/places'].post.summary")
+                        .value("공동 일정 장소 추가"))
+                .andExpect(jsonPath("$.components.schemas.AddPlanPlaceRequest.properties.expectedVersion.type")
+                        .value("integer"));
+    }
 
     @Test
     void publicHealthOperationOverridesDefaultBearerSecurity() throws Exception {

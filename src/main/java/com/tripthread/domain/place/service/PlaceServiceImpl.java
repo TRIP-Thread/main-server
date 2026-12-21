@@ -1,5 +1,7 @@
 package com.tripthread.domain.place.service;
 
+import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
+import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
 import com.tripthread.domain.place.dto.response.PlaceDetailResponse;
 import com.tripthread.domain.place.dto.response.PlaceDetailResponse.PlaceAiSummary;
 import com.tripthread.domain.place.dto.response.PlaceListItem;
@@ -64,9 +66,7 @@ public class PlaceServiceImpl implements PlaceService {
     @Override
     public PageResponse<PlacePostResponse> findPosts(long userId, long placeId, int page, int size) {
         long offset = pageOffset(page, size);
-        if (!placeMapper.existsPlace(placeId)) {
-            throw new BusinessException(ErrorCode.PLACE_NOT_FOUND);
-        }
+        requirePlace(placeId);
         long total = placeMapper.countPosts(placeId);
         if (offset >= total) {
             return PageResponse.of(List.of(), page, size, total);
@@ -84,6 +84,44 @@ public class PlaceServiceImpl implements PlaceService {
                 .map(post -> toPost(userId, post, images.getOrDefault(post.postId(), List.of())))
                 .toList();
         return PageResponse.of(items, page, size, total);
+    }
+
+    @Override
+    @Transactional
+    public PlaceBookmarkResponse createBookmark(long userId, long placeId) {
+        requirePlace(placeId);
+        placeMapper.insertBookmark(userId, placeId);
+        return new PlaceBookmarkResponse(placeId, true);
+    }
+
+    @Override
+    @Transactional
+    public PlaceBookmarkResponse deleteBookmark(long userId, long placeId) {
+        requirePlace(placeId);
+        placeMapper.deleteBookmark(userId, placeId);
+        return new PlaceBookmarkResponse(placeId, false);
+    }
+
+    @Override
+    public PageResponse<BookmarkedPlaceItem> findBookmarkedPlaces(long userId, int page, int size) {
+        long offset = pageOffset(page, size);
+        long total = placeMapper.countBookmarks(userId);
+        if (offset >= total) {
+            return PageResponse.of(List.of(), page, size, total);
+        }
+
+        List<BookmarkedPlaceItem> items = placeMapper.selectBookmarkedPlaces(userId, offset, size).stream()
+                .map(row -> new BookmarkedPlaceItem(
+                        row.placeId(), row.name(), row.region(), row.category(), row.address(), row.thumbnailUrl(),
+                        row.bookmarkedAt().atZone(KST).toOffsetDateTime()))
+                .toList();
+        return PageResponse.of(items, page, size, total);
+    }
+
+    private void requirePlace(long placeId) {
+        if (!placeMapper.existsPlace(placeId)) {
+            throw new BusinessException(ErrorCode.PLACE_NOT_FOUND);
+        }
     }
 
     private static PlacePostResponse toPost(long userId, PostRow post, List<ImageRow> rows) {

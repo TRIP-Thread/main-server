@@ -85,4 +85,30 @@
         </foreach>
         ORDER BY pi.post_id, pi.sort_order
     </select>
+
+    <!-- 중복 저장은 최초 저장 시각을 유지하고, 그 외 제약 위반은 그대로 전파한다. -->
+    <insert id="insertBookmark">
+        INSERT INTO place_bookmarks (user_id, place_id, created_at)
+        VALUES (#{userId}, #{placeId}, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR))
+        ON DUPLICATE KEY UPDATE created_at = created_at
+    </insert>
+
+    <delete id="deleteBookmark">
+        DELETE FROM place_bookmarks
+        WHERE user_id = #{userId} AND place_id = #{placeId}
+    </delete>
+
+    <select id="countBookmarks" resultType="long">
+        SELECT COUNT(*) FROM place_bookmarks WHERE user_id = #{userId}
+    </select>
+
+    <select id="selectBookmarkedPlaces" resultType="com.tripthread.domain.place.mapper.PlaceMapper$BookmarkRow">
+        SELECT p.id AS place_id, p.name, p.region, p.category, p.address, p.thumbnail_url,
+               b.created_at AS bookmarked_at
+        FROM place_bookmarks b
+        JOIN places p ON p.id = b.place_id
+        WHERE b.user_id = #{userId}
+        ORDER BY b.created_at DESC, b.place_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
 </mapper>

@@ -1,17 +1,24 @@
 package com.tripthread.domain.place.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
+import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import com.tripthread.domain.place.mapper.PlaceMapper;
+import com.tripthread.domain.place.mapper.PlaceMapper.BookmarkRow;
 import com.tripthread.domain.place.mapper.PlaceMapper.Filter;
 import com.tripthread.domain.place.mapper.PlaceMapper.ImageRow;
 import com.tripthread.domain.place.mapper.PlaceMapper.PostRow;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -27,6 +34,61 @@ class PlaceServiceImplTest {
 
     @Mock private PlaceMapper mapper;
     @InjectMocks private PlaceServiceImpl service;
+
+    @Test
+    void repeatedBookmarkChangesSucceedEvenWhenNoRowsChange() {
+        when(mapper.existsPlace(12)).thenReturn(true);
+        when(mapper.insertBookmark(7, 12)).thenReturn(1, 0);
+        when(mapper.deleteBookmark(7, 12)).thenReturn(1, 0);
+
+        var saved = new PlaceBookmarkResponse(12, true);
+        var removed = new PlaceBookmarkResponse(12, false);
+        assertThat(service.createBookmark(7, 12)).isEqualTo(saved);
+        assertThat(service.createBookmark(7, 12)).isEqualTo(saved);
+        assertThat(service.deleteBookmark(7, 12)).isEqualTo(removed);
+        assertThat(service.deleteBookmark(7, 12)).isEqualTo(removed);
+        verify(mapper, times(2)).insertBookmark(7, 12);
+        verify(mapper, times(2)).deleteBookmark(7, 12);
+    }
+
+    @Test
+    void missingPlacePreventsBothBookmarkWrites() {
+        assertThatThrownBy(() -> service.createBookmark(7, 12))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PLACE_NOT_FOUND));
+        assertThatThrownBy(() -> service.deleteBookmark(7, 12))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PLACE_NOT_FOUND));
+        verify(mapper, times(2)).existsPlace(12);
+        verifyNoMoreInteractions(mapper);
+    }
+
+    @Test
+    void preservesBookmarkOrderAndUsesRequestedOffset() {
+        var recent = LocalDateTime.of(2026, 12, 11, 19, 5);
+        when(mapper.countBookmarks(7)).thenReturn(5L);
+        when(mapper.selectBookmarkedPlaces(7, 2, 2)).thenReturn(List.of(
+                new BookmarkRow(12, "바다", "제주", PlaceCategory.CAFE, "해안로", "a", recent),
+                new BookmarkRow(15, "공원", "제주", PlaceCategory.ATTRACTION, "중앙로", "b", recent.minusDays(1))));
+
+        var page = service.findBookmarkedPlaces(7, 1, 2);
+
+        assertThat(page.items()).extracting(BookmarkedPlaceItem::placeId).containsExactly(12L, 15L);
+        assertThat(page.totalPages()).isEqualTo(3);
+        assertThat(page.hasNext()).isTrue();
+    }
+
+    @Test
+    void outOfRangeBookmarkPageSkipsItemQuery() {
+        when(mapper.countBookmarks(7)).thenReturn(10L);
+
+        var page = service.findBookmarkedPlaces(7, Integer.MAX_VALUE, 50);
+
+        assertThat(page.items()).isEmpty();
+        assertThat(page.totalElements()).isEqualTo(10);
+        assertThat(page.hasNext()).isFalse();
+        verifyNoMoreInteractions(mapper);
+    }
 
     @ParameterizedTest
     @EnumSource(PlaceCategory.class)

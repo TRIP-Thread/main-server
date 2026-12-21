@@ -1,5 +1,6 @@
 package com.tripthread.domain.place.mapper;
 
+import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.PlaceListItem;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import java.math.BigDecimal;
@@ -38,6 +39,8 @@ public interface PlaceMapper {
                                      @Param("offset") long offset, @Param("size") int size);
 
     DetailRow selectPlace(@Param("userId") long userId, @Param("placeId") long placeId);
+
+    List<PlaceSummary> selectPlaceSummaries(@Param("placeIds") List<Long> placeIds);
 
     boolean existsPlace(@Param("placeId") long placeId);
 

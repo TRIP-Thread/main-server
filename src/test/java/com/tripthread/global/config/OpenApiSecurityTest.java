@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.chat.mapper.ChatMapper;
+import com.tripthread.domain.feed.mapper.FeedMapper;
 import com.tripthread.domain.feed.mapper.PostWithdrawalMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
 import com.tripthread.domain.place.mapper.PlaceMapper;
@@ -40,7 +41,7 @@ import org.springframework.transaction.PlatformTransactionManager;
         TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
         JavaMailSender.class, PlatformTransactionManager.class,
-        ChatMapper.class, TripChatMapper.class, PostWithdrawalMapper.class
+        ChatMapper.class, TripChatMapper.class, PostWithdrawalMapper.class, FeedMapper.class
 })
 class OpenApiSecurityTest {
 
@@ -49,6 +50,16 @@ class OpenApiSecurityTest {
 
     @MockitoBean
     private PlanScheduleMapper planScheduleMapper;
+
+    @Test
+    void publishesAuthenticatedFeedReads() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].get.summary").value("홈 피드 목록 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].get.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].get.summary").value("게시물 상세 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].get.security").doesNotHaveJsonPath());
+    }
 
     @Test
     void publishesChatOperationsWithInheritedBearerSecurityAndNoReadRequestBody() throws Exception {

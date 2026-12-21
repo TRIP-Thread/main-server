@@ -44,6 +44,15 @@
         WHERE p.id = #{placeId}
     </select>
 
+    <select id="selectPlaceSummaries" resultType="com.tripthread.domain.place.dto.PlaceSummary">
+        SELECT id AS place_id, name, category, thumbnail_url, latitude, longitude
+        FROM places
+        WHERE id IN
+        <foreach collection="placeIds" item="placeId" open="(" separator="," close=")">
+            #{placeId}
+        </foreach>
+    </select>
+
     <select id="existsPlace" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM places WHERE id = #{placeId})
     </select>

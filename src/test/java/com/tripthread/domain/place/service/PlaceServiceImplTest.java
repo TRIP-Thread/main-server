@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
 import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
 import com.tripthread.domain.place.enums.PlaceCategory;
@@ -19,6 +20,7 @@ import com.tripthread.domain.place.mapper.PlaceMapper.ImageRow;
 import com.tripthread.domain.place.mapper.PlaceMapper.PostRow;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,19 @@ class PlaceServiceImplTest {
 
     @Mock private PlaceMapper mapper;
     @InjectMocks private PlaceServiceImpl service;
+
+    @Test
+    void skipsEmptySummaryQueryAndIndexesOnlyExistingPlaces() {
+        assertThat(service.getPlaceSummaries(List.of())).isEmpty();
+        verifyNoMoreInteractions(mapper);
+
+        var cafe = new PlaceSummary(12L, "카페", PlaceCategory.CAFE, "cafe.jpg", BigDecimal.ONE, BigDecimal.TEN);
+        when(mapper.selectPlaceSummaries(List.of(99L, 12L))).thenReturn(List.of(cafe));
+        assertThat(service.getPlaceSummaries(List.of(99L, 12L, 12L)))
+                .hasSize(1).containsEntry(12L, cafe);
+        verify(mapper).selectPlaceSummaries(List.of(99L, 12L));
+        verifyNoMoreInteractions(mapper);
+    }
 
     @Test
     void repeatedBookmarkChangesSucceedEvenWhenNoRowsChange() {

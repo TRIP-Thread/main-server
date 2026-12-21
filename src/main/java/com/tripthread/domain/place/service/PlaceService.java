@@ -1,13 +1,19 @@
 package com.tripthread.domain.place.service;
 
+import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
 import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
 import com.tripthread.domain.place.dto.response.PlaceDetailResponse;
 import com.tripthread.domain.place.dto.response.PlaceListItem;
 import com.tripthread.domain.place.dto.response.PlacePostResponse;
 import com.tripthread.global.response.PageResponse;
+import java.util.List;
+import java.util.Map;
 
 public interface PlaceService {
+
+    /** 중복 ID는 한 번만 조회하고 존재하지 않는 ID는 결과에서 제외한다. */
+    Map<Long, PlaceSummary> getPlaceSummaries(List<Long> placeIds);
 
     PageResponse<PlaceListItem> findPlaces(long userId, String keyword, String category, String region,
                                            int page, int size);

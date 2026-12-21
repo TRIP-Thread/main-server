@@ -63,7 +63,11 @@ public class NoticeServiceImpl implements NoticeService {
     public NoticeDetailResponse createNotice(long userId, NoticeWriteRequest request) {
         validateContentSize(request.content());
         requireActiveAdmin(userId);
-        NewNotice notice = new NewNotice(userId, request.title(), request.content());
+        NewNotice notice = NewNotice.builder()
+                .authorId(userId)
+                .title(request.title())
+                .content(request.content())
+                .build();
         if (noticeMapper.insertNotice(notice) != 1 || notice.getId() == null) {
             throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR);
         }

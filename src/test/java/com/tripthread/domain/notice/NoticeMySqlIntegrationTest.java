@@ -8,10 +8,13 @@ import com.tripthread.domain.notice.dto.response.NoticeListItem;
 import com.tripthread.domain.notice.service.NoticeService;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
+import java.time.OffsetDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -104,5 +107,40 @@ class NoticeMySqlIntegrationTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.COMMON_UNAUTHORIZED));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notices", Long.class)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+00:00", "+09:00"})
+    void storesSeoulTimesForCreationAndActualChangesRegardlessOfSessionZone(String timeZone) {
+        String original = jdbc.queryForObject("SELECT @@session.time_zone", String.class);
+        var creationTime = OffsetDateTime.parse("2026-12-11T08:30:00+09:00");
+        var editTime = creationTime.plusHours(1);
+        jdbc.update("SET SESSION time_zone = ?", timeZone);
+        try {
+            jdbc.update("SET SESSION timestamp = ?", creationTime.toEpochSecond());
+            var created = service.createNotice(1, new NoticeWriteRequest("Notice", "본문"));
+            assertThat(created.createdAt()).isEqualTo(creationTime);
+            assertThat(created.updatedAt()).isEqualTo(creationTime);
+
+            jdbc.update("SET SESSION timestamp = ?", editTime.toEpochSecond());
+            var edit = new NoticeWriteRequest("NOTICE", "본문");
+            var updated = service.updateNotice(2, created.noticeId(), edit);
+            assertThat(updated.title()).isEqualTo("NOTICE");
+            assertThat(updated.createdAt()).isEqualTo(creationTime);
+            assertThat(updated.updatedAt()).isEqualTo(editTime);
+
+            var contentEditTime = editTime.plusMinutes(1);
+            jdbc.update("SET SESSION timestamp = ?", contentEditTime.toEpochSecond());
+            assertThat(service.updateNotice(2, created.noticeId(), edit)).isEqualTo(updated);
+            var contentEdit = service.updateNotice(2, created.noticeId(), new NoticeWriteRequest("NOTICE", "새 본문"));
+            assertThat(contentEdit.content()).isEqualTo("새 본문");
+            assertThat(contentEdit.updatedAt()).isEqualTo(contentEditTime);
+            var item = service.findNotices(0, 1).items().getFirst();
+            assertThat(item.createdAt()).isEqualTo(creationTime);
+            assertThat(item.updatedAt()).isEqualTo(contentEditTime);
+        } finally {
+            jdbc.update("SET SESSION timestamp = 0");
+            jdbc.update("SET SESSION time_zone = ?", original);
+        }
     }
 }

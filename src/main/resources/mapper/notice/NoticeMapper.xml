@@ -27,14 +27,17 @@
     </select>
 
     <insert id="insertNotice" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO notices (author_id, title, content)
-        VALUES (#{authorId}, #{title}, #{content})
+        INSERT INTO notices (author_id, title, content, created_at, updated_at)
+        VALUES (#{authorId}, #{title}, #{content},
+                DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR))
     </insert>
 
     <update id="updateNotice">
         UPDATE notices
-        SET title = #{title}, content = #{content}
+        SET title = #{title}, content = #{content}, updated_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR)
         WHERE id = #{noticeId}
+          AND (CAST(title AS BINARY) != CAST(#{title} AS BINARY)
+               OR CAST(content AS BINARY) != CAST(#{content} AS BINARY))
     </update>
 
     <delete id="deleteNotice">

@@ -18,6 +18,7 @@ import com.tripthread.domain.trip.mapper.TripListMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.domain.user.mapper.UserMapper;
+import com.tripthread.domain.user.mapper.UserQueryMapper;
 import com.tripthread.domain.user.mapper.UserSummaryMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +37,8 @@ import org.springframework.transaction.PlatformTransactionManager;
         EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
         PlaceMapper.class, PlanPlaceMapper.class, PlaceSeedMapper.class,
         TripListMapper.class, TripMapper.class, TripMemberMapper.class,
-        UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class,
+        UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
+        JavaMailSender.class, PlatformTransactionManager.class,
         ChatMapper.class, TripChatMapper.class
 })
 class OpenApiSecurityTest {

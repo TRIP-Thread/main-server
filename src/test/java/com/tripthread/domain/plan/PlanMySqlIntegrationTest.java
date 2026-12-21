@@ -249,6 +249,53 @@ class PlanMySqlIntegrationTest {
                         """.formatted(dayNumber, version)));
     }
 
+    @Test
+    void removesDayThenCandidateWhilePreservingSourcePlaceAndSharedMessage() throws Exception {
+        TripFixture trip = createTrip();
+        long first = createPlace();
+        long second = createPlace();
+        addPlace(trip.tripId(), trip.owner(), first, 1, 0).andExpect(status().isCreated());
+        addPlace(trip.tripId(), trip.owner(), second, 1, 1).andExpect(status().isCreated());
+        jdbc.update("""
+                INSERT INTO chat_messages (trip_id, sender_user_id, message_type)
+                VALUES (?, ?, 'PLACE_SHARE')
+                """, trip.tripId(), trip.owner().userId());
+        Long messageId = jdbc.queryForObject(
+                "SELECT MAX(id) FROM chat_messages WHERE trip_id = ?", Long.class, trip.tripId());
+        jdbc.update("INSERT INTO chat_message_places (message_id, trip_id, place_id) VALUES (?, ?, ?)",
+                messageId, trip.tripId(), first);
+
+        removePlace(trip, first, 2).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANDIDATE"))
+                .andExpect(jsonPath("$.data.planningVersion").value(3));
+        getPlan(trip.tripId(), trip.owner()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.candidates[0].placeId").value(first))
+                .andExpect(jsonPath("$.data.days[0].places[0].placeId").value(second))
+                .andExpect(jsonPath("$.data.days[0].places[0].visitOrder").value(1));
+
+        removePlace(trip, first, 3).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("UNREGISTERED"))
+                .andExpect(jsonPath("$.data.dayNumber").value(nullValue()))
+                .andExpect(jsonPath("$.data.visitOrder").value(nullValue()))
+                .andExpect(jsonPath("$.data.planningVersion").value(4));
+        removePlace(trip, first, 4).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PLAN_PLACE_NOT_FOUND"));
+        getPlan(trip.tripId(), trip.owner()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.planningVersion").value(4))
+                .andExpect(jsonPath("$.data.candidates").isEmpty());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM places WHERE id = ?", Long.class, first)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chat_messages WHERE id = ?", Long.class, messageId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM chat_message_places WHERE message_id = ?", Long.class, messageId)).isEqualTo(1);
+    }
+
+    private ResultActions removePlace(TripFixture trip, long placeId, long version) throws Exception {
+        return mockMvc.perform(post(PLAN_URL + "/places/{placeId}/remove", trip.tripId(), placeId)
+                .header(HttpHeaders.AUTHORIZATION, trip.owner().authorization())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":" + version + "}"));
+    }
+
     private TripFixture createTrip() {
         Traveler owner = createTraveler();
         Long tripId = tripService.createTrip(

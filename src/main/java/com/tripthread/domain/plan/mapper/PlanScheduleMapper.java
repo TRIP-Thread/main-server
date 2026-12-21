@@ -20,6 +20,8 @@ public interface PlanScheduleMapper {
             @Param("dayNumber") Integer dayNumber, @Param("visitOrder") Integer visitOrder
     );
 
+    void deletePlacement(@Param("tripId") Long tripId, @Param("placeId") Long placeId);
+
     void compactVisitOrders(
             @Param("tripId") Long tripId, @Param("dayNumber") int dayNumber,
             @Param("removedOrder") int removedOrder

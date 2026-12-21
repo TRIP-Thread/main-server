@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.tripthread.domain.plan.domain.PlanPlacement;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
 import com.tripthread.domain.trip.domain.Trip;
@@ -121,6 +122,47 @@ class PlanPlaceMutationServiceTest {
                 ErrorCode.TRIP_FORBIDDEN);
         verifyNoInteractions(mapper);
         verify(tripService, never()).incrementPlanningVersion(trip, 4L);
+    }
+
+    @Test
+    void removesDayPlaceToCandidateWithoutDeletingRegistration() {
+        stubVersion();
+        when(mapper.selectPlacement(TRIP_ID, PLACE_ID)).thenReturn(new PlanPlacement(PLACE_ID, 1, 2));
+        assertThat(service.removePlace(TRIP_ID, USER_ID, PLACE_ID, new RemovePlanPlaceRequest(4L)))
+                .isEqualTo(new PlanPlaceChangeResponse(
+                        PLACE_ID, PlanPlaceChangeResponse.Status.CANDIDATE, null, null, 5));
+        verify(mapper).updatePlacement(TRIP_ID, PLACE_ID, null, null);
+        verify(mapper).compactVisitOrders(TRIP_ID, 1, 2);
+        verify(mapper, never()).deletePlacement(TRIP_ID, PLACE_ID);
+    }
+
+    @Test
+    void removesCandidateRegistration() {
+        stubVersion();
+        when(mapper.selectPlacement(TRIP_ID, PLACE_ID)).thenReturn(new PlanPlacement(PLACE_ID, null, null));
+        assertThat(service.removePlace(TRIP_ID, USER_ID, PLACE_ID, new RemovePlanPlaceRequest(4L)))
+                .isEqualTo(new PlanPlaceChangeResponse(
+                        PLACE_ID, PlanPlaceChangeResponse.Status.UNREGISTERED, null, null, 5));
+        verify(mapper).deletePlacement(TRIP_ID, PLACE_ID);
+        verify(mapper, never()).updatePlacement(TRIP_ID, PLACE_ID, null, null);
+    }
+
+    @Test
+    void removalChecksVersionBeforePlacement() {
+        when(tripService.requireActiveMemberForUpdate(TRIP_ID, USER_ID)).thenReturn(trip);
+        when(tripService.incrementPlanningVersion(trip, 3L))
+                .thenThrow(new BusinessException(ErrorCode.PLAN_VERSION_CONFLICT));
+        assertError(() -> service.removePlace(TRIP_ID, USER_ID, PLACE_ID, new RemovePlanPlaceRequest(3L)),
+                ErrorCode.PLAN_VERSION_CONFLICT);
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void rejectsRemovingUnregisteredPlace() {
+        stubVersion();
+        assertError(() -> service.removePlace(TRIP_ID, USER_ID, PLACE_ID, new RemovePlanPlaceRequest(4L)),
+                ErrorCode.PLAN_PLACE_NOT_FOUND);
+        verify(mapper, never()).deletePlacement(TRIP_ID, PLACE_ID);
     }
 
     private void stubVersion() {

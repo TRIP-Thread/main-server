@@ -4,10 +4,12 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.service.PlanService;
 import com.tripthread.domain.user.enums.UserRole;
@@ -114,6 +116,40 @@ class PlanControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PLAN_VERSION_CONFLICT"))
                 .andExpect(jsonPath("$.details.currentVersion").value(5));
+    }
+
+    @Test
+    void removesCandidateWith200AndUnregisteredState() throws Exception {
+        when(service.removePlace(29L, 7L, 12L, new RemovePlanPlaceRequest(4L)))
+                .thenReturn(new PlanPlaceChangeResponse(
+                        12L, PlanPlaceChangeResponse.Status.UNREGISTERED, null, null, 5));
+        mockMvc.perform(post(MOVE_URL + "/remove").header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":4}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("UNREGISTERED"))
+                .andExpect(jsonPath("$.data.dayNumber").value(nullValue()))
+                .andExpect(jsonPath("$.data.visitOrder").value(nullValue()))
+                .andExpect(jsonPath("$.data.planningVersion").value(5));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"expectedVersion\":null}", "{\"expectedVersion\":-1}"})
+    void removalRequiresNonnegativeVersion(String body) throws Exception {
+        mockMvc.perform(post(MOVE_URL + "/remove").header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"4\"", "4.5", "true", "9223372036854775808"})
+    void removalRejectsNonIntegerVersion(String version) throws Exception {
+        mockMvc.perform(post(MOVE_URL + "/remove").header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":" + version + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(service);
     }
 
     private String authorization() {

@@ -65,4 +65,9 @@
         SET visit_order = visit_order - 1
         WHERE trip_id = #{tripId} AND day_number = #{dayNumber} AND visit_order &gt; #{removedOrder}
     </update>
+
+    <delete id="deletePlacement">
+        DELETE FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND place_id = #{placeId}
+    </delete>
 </mapper>

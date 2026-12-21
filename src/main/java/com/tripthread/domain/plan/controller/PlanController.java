@@ -2,6 +2,7 @@ package com.tripthread.domain.plan.controller;
 
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
@@ -49,6 +50,17 @@ public class PlanController {
             @Valid @RequestBody MovePlanPlaceRequest request
     ) {
         return ApiResponse.ok(planService.movePlace(tripId, principal.userId(), placeId, request));
+    }
+
+    @PostMapping("/places/{placeId}/remove")
+    @Operation(summary = "공동 일정 장소 제거", description = "DAY 장소는 후보지로 복귀시키고 후보지는 일정에서 등록 해제합니다.")
+    public ApiResponse<PlanPlaceChangeResponse> removePlace(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @PathVariable Long placeId,
+            @Valid @RequestBody RemovePlanPlaceRequest request
+    ) {
+        return ApiResponse.ok(planService.removePlace(tripId, principal.userId(), placeId, request));
     }
 
     @PostMapping("/places")

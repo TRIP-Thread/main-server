@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.notice.mapper.NoticeMapper">
+
+    <sql id="authorNickname">
+        CASE WHEN u.deleted_at IS NULL THEN u.nickname ELSE '탈퇴한 사용자' END AS author_nickname
+    </sql>
+
+    <select id="countNotices" resultType="long">
+        SELECT COUNT(*) FROM notices
+    </select>
+
+    <select id="selectNotices" resultType="com.tripthread.domain.notice.mapper.NoticeMapper$NoticeListRow">
+        SELECT n.id AS notice_id, n.title, <include refid="authorNickname"/>, n.created_at, n.updated_at
+        FROM notices n
+        JOIN users u ON u.id = n.author_id
+        ORDER BY n.created_at DESC, n.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectNoticeById" resultType="com.tripthread.domain.notice.mapper.NoticeMapper$NoticeDetailRow">
+        SELECT n.id AS notice_id, n.title, n.content, n.author_id, <include refid="authorNickname"/>,
+               n.created_at, n.updated_at
+        FROM notices n
+        JOIN users u ON u.id = n.author_id
+        WHERE n.id = #{noticeId}
+    </select>
+
+    <insert id="insertNotice" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO notices (author_id, title, content)
+        VALUES (#{authorId}, #{title}, #{content})
+    </insert>
+
+    <update id="updateNotice">
+        UPDATE notices
+        SET title = #{title}, content = #{content}
+        WHERE id = #{noticeId}
+    </update>
+
+    <delete id="deleteNotice">
+        DELETE FROM notices WHERE id = #{noticeId}
+    </delete>
+
+</mapper>

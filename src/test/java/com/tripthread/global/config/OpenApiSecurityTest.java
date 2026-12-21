@@ -12,6 +12,7 @@ import com.tripthread.domain.chat.mapper.ChatMapper;
 import com.tripthread.domain.feed.mapper.FeedMapper;
 import com.tripthread.domain.feed.mapper.PostWithdrawalMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
+import com.tripthread.domain.notice.mapper.NoticeMapper;
 import com.tripthread.domain.place.mapper.PlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
 import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
@@ -37,7 +38,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @MockitoBean(types = {
-        EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
+        EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class, NoticeMapper.class,
         PlaceMapper.class, PlanPlaceMapper.class, PlaceSeedMapper.class,
         TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
@@ -112,6 +113,24 @@ class OpenApiSecurityTest {
                         .value("공동 일정 장소 추가"))
                 .andExpect(jsonPath("$.components.schemas.AddPlanPlaceRequest.properties.expectedVersion.type")
                         .value("integer"));
+    }
+
+    @Test
+    void publishesPublicNoticeReadsAndProtectedWrites() throws Exception {
+        String list = "$.paths['/api/v1/notices']";
+        String detail = "$.paths['/api/v1/notices/{noticeId}']";
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(list + ".get.security").isArray())
+                .andExpect(jsonPath(list + ".get.security").isEmpty())
+                .andExpect(jsonPath(detail + ".get.security").isArray())
+                .andExpect(jsonPath(detail + ".get.security").isEmpty())
+                .andExpect(jsonPath(list + ".post.responses['201']").exists())
+                .andExpect(jsonPath(list + ".post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath(detail + ".patch.responses['200']").exists())
+                .andExpect(jsonPath(detail + ".patch.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath(detail + ".delete.responses['200']").exists())
+                .andExpect(jsonPath(detail + ".delete.security").doesNotHaveJsonPath());
     }
 
     @Test

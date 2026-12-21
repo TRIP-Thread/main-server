@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.chat.mapper.ChatMapper">
+    <resultMap id="message" type="com.tripthread.domain.chat.mapper.ChatMessageRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="trip_id" javaType="java.lang.Long"/>
+            <arg column="sender_user_id" javaType="java.lang.Long"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="profile_image_url" javaType="java.lang.String"/>
+            <arg column="message_type" javaType="java.lang.String"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="columns">
+        m.id, m.trip_id, m.sender_user_id,
+        CASE WHEN u.deleted_at IS NULL THEN u.nickname ELSE '탈퇴한 사용자' END AS nickname,
+        CASE WHEN u.deleted_at IS NULL THEN u.profile_image_url ELSE NULL END AS profile_image_url,
+        m.message_type, m.content, m.created_at
+    </sql>
+
+    <insert id="insertText" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO chat_messages (trip_id, sender_user_id, message_type, content)
+        VALUES (#{tripId}, #{senderUserId}, 'TEXT', #{content})
+    </insert>
+
+    <select id="selectById" resultMap="message">
+        SELECT <include refid="columns"/>
+        FROM chat_messages m JOIN users u ON u.id = m.sender_user_id
+        WHERE m.id = #{messageId}
+    </select>
+
+    <select id="selectHistory" resultMap="message">
+        SELECT <include refid="columns"/>
+        FROM chat_messages m JOIN users u ON u.id = m.sender_user_id
+        WHERE m.trip_id = #{tripId}
+        <if test="boundary != null">AND m.id &gt; #{boundary}</if>
+        <if test="before != null">AND m.id &lt; #{before}</if>
+        ORDER BY m.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectLatestVisibleId" resultType="java.lang.Long">
+        SELECT MAX(id) FROM chat_messages
+        WHERE trip_id = #{tripId}
+        <if test="boundary != null">AND id &gt; #{boundary}</if>
+    </select>
+</mapper>

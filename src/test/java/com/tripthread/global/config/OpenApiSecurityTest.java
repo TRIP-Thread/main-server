@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.ai.mapper.AiGenerationMapper;
 import com.tripthread.domain.ai.mapper.AiItineraryMapper;
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
@@ -45,8 +46,9 @@ import org.springframework.transaction.PlatformTransactionManager;
         PlaceMapper.class, PlanPlaceMapper.class, PlaceSeedMapper.class,
         TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
-        JavaMailSender.class, PlatformTransactionManager.class,
-        ChatMapper.class, TripChatMapper.class, ChatSharingMapper.class, PlanRegistrationMapper.class, PostWithdrawalMapper.class, FeedMapper.class, FeedCommandMapper.class
+        JavaMailSender.class, PlatformTransactionManager.class, AiGenerationMapper.class,
+        ChatMapper.class, TripChatMapper.class, ChatSharingMapper.class, PlanRegistrationMapper.class,
+        PostWithdrawalMapper.class, FeedMapper.class, FeedCommandMapper.class
 })
 class OpenApiSecurityTest {
 
@@ -66,6 +68,14 @@ class OpenApiSecurityTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + path + "'].get.summary").value("저장된 AI 일정 목록 조회"))
+                .andExpect(jsonPath("$.paths['" + path + "/generate'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['" + path + "/generate'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['" + detail + "/regenerate'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['" + detail + "/regenerate'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.components.schemas.GenerateAiItineraryRequest.properties.userPrompt.type")
+                        .value("string"))
+                .andExpect(jsonPath("$.components.schemas.RegenerateAiItineraryRequest.properties.userPrompt.type")
+                        .value("string"))
                 .andExpect(jsonPath("$.paths['" + detail + "'].get.summary").value("AI 추천 일정 상세 조회"))
                 .andExpect(jsonPath("$.paths['" + detail + "'].delete.summary").value("저장된 AI 일정 삭제"))
                 .andExpect(jsonPath("$.paths['" + detail + "/save'].post.summary").value("AI 추천 일정 저장"))

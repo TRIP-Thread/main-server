@@ -1,8 +1,10 @@
 package com.tripthread.domain.ai.controller;
 
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.tripthread.domain.ai.dto.request.SaveAiItineraryRequest;
 import com.tripthread.domain.ai.dto.response.AiItineraryListResponse;
+import com.tripthread.domain.ai.service.AiItineraryGenerationService;
 import com.tripthread.domain.ai.service.AiItineraryManagementService;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.CorsProperties;
@@ -38,7 +41,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(AiItineraryController.class)
+@WebMvcTest({AiItineraryController.class, AiItineraryGenerationController.class})
 @Import({
         SecurityConfig.class, JwtTokenProvider.class, JwtAuthenticationFilter.class,
         CustomAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class
@@ -50,6 +53,8 @@ class AiItineraryControllerTest {
     private static final String LIST = "/api/v1/trips/10/ai-itineraries";
     private static final String DETAIL = LIST + "/301";
     private static final String SAVE = DETAIL + "/save";
+    private static final String GENERATE = LIST + "/generate";
+    private static final String REGENERATE = DETAIL + "/regenerate";
 
     @Autowired
     private MockMvc mvc;
@@ -57,13 +62,77 @@ class AiItineraryControllerTest {
     private JwtTokenProvider tokens;
     @MockitoBean
     private AiItineraryManagementService service;
+    @MockitoBean
+    private AiItineraryGenerationService generation;
 
     @Test
     void requiresAuthenticationForAllOperations() throws Exception {
-        for (var request : List.of(get(LIST), get(DETAIL), post(SAVE), delete(DETAIL))) {
+        for (var request : List.of(get(LIST), get(DETAIL), post(SAVE), delete(DETAIL), post(GENERATE), post(REGENERATE))) {
             mvc.perform(request).andExpect(status().isUnauthorized());
         }
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, generation);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "{}", "{\"userPrompt\":null}", "{\"userPrompt\":\"   \"}"})
+    void promptIsOptionalOnlyForNewDrafts(String body) throws Exception {
+        mvc.perform(post(GENERATE).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.success").value(true));
+        verify(generation).generate(10L, 7L, null, body.contains("   ") ? "   " : null);
+        mvc.perform(post(REGENERATE).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        verifyNoMoreInteractions(generation);
+    }
+
+    @Test
+    void acceptsEmptyPromptOnlyForGenerationAndRejectsMalformedJson() throws Exception {
+        mvc.perform(post(GENERATE).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userPrompt\":\"\"}"))
+                .andExpect(status().isCreated());
+        verify(generation).generate(10L, 7L, null, "");
+        mvc.perform(post(REGENERATE).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userPrompt\":\"\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        for (String path : List.of(GENERATE, REGENERATE)) {
+            mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, authorization())
+                            .contentType(MediaType.APPLICATION_JSON).content("{bad"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        }
+        verifyNoMoreInteractions(generation);
+    }
+
+    @Test
+    void acceptsFiveHundredCodePointsAndRejectsLongOrNonStringPrompts() throws Exception {
+        String prompt = "🌴".repeat(500);
+        for (String path : List.of(GENERATE, REGENERATE)) {
+            for (String invalid : List.of("\"" + prompt + "a\"", "123", "true", "[]")) {
+                mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, authorization())
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"userPrompt\":" + invalid + "}"))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+            }
+        }
+        verifyNoInteractions(generation);
+        mvc.perform(post(REGENERATE).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userPrompt\":\"" + prompt + "\"}"))
+                .andExpect(status().isCreated());
+        verify(generation).generate(10L, 7L, 301L, prompt);
+    }
+
+    @Test
+    void mapsGenerationErrors() throws Exception {
+        for (var error : List.of(ErrorCode.AI_NO_REGISTERED_PLACES, ErrorCode.TRIP_FORBIDDEN,
+                ErrorCode.TRIP_NOT_FOUND, ErrorCode.AI_CONCURRENT_GENERATION, ErrorCode.AI_RATE_LIMIT_EXCEEDED,
+                ErrorCode.AI_GENERATION_FAILED, ErrorCode.AI_GENERATION_TIMEOUT)) {
+            doThrow(new BusinessException(error)).when(generation).generate(10L, 7L, null, null);
+            mvc.perform(post(GENERATE).header(HttpHeaders.AUTHORIZATION, authorization()))
+                    .andExpect(status().is(error.getStatus().value())).andExpect(jsonPath("$.code").value(error.name()));
+        }
+        when(generation.generate(10L, 7L, 301L, "변경")).thenThrow(new BusinessException(ErrorCode.AI_ITINERARY_NOT_FOUND));
+        mvc.perform(post(REGENERATE).header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userPrompt\":\"변경\"}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("AI_ITINERARY_NOT_FOUND"));
     }
 
     @Test

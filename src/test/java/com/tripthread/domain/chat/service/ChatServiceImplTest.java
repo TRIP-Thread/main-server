@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.chat.dto.response.ChatMessage;
 import com.tripthread.domain.chat.event.ChatMessageCommitted;
 import com.tripthread.domain.chat.mapper.ChatMapper;
 import com.tripthread.domain.chat.mapper.ChatMessageRow;
@@ -36,17 +37,22 @@ class ChatServiceImplTest {
     @Mock private TripChatService memberships;
     @Mock private ChatMapper mapper;
     @Mock private ApplicationEventPublisher events;
+    @Mock private ChatMessageAssembler assembler;
     @InjectMocks private ChatServiceImpl service;
 
     @Test
     void returnsNewestPageInAscendingOrderAndOnlyReturnsCursorWhenThereIsAnotherPage() {
         when(memberships.getMembership(33L, 7L)).thenReturn(member);
         when(mapper.selectHistory(33L, 10L, null, 3)).thenReturn(List.of(row(15L), row(14L), row(13L)));
+        when(assembler.assemble(33L, List.of(row(15L), row(14L))))
+                .thenReturn(List.of(ChatMessage.from(row(15L)), ChatMessage.from(row(14L))));
         var page = service.getMessages(33L, 7L, null, 2);
+        verify(assembler).assemble(33L, List.of(row(15L), row(14L)));
         assertThat(page.items()).extracting(message -> message.messageId()).containsExactly(14L, 15L);
         assertThat(page.nextCursor()).isEqualTo(14L);
         assertThat(page.hasNext()).isTrue();
         when(mapper.selectHistory(33L, 10L, 14L, 3)).thenReturn(List.of(row(13L)));
+        when(assembler.assemble(33L, List.of(row(13L)))).thenReturn(List.of(ChatMessage.from(row(13L))));
         var last = service.getMessages(33L, 7L, 14L, 2);
         assertThat(last.nextCursor()).isNull();
         assertThat(last.hasNext()).isFalse();

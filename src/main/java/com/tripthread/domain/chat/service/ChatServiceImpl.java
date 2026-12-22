@@ -28,6 +28,7 @@ public class ChatServiceImpl implements ChatService {
     private final TripChatService membershipService;
     private final ChatMapper mapper;
     private final ApplicationEventPublisher events;
+    private final ChatMessageAssembler assembler;
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -38,7 +39,8 @@ public class ChatServiceImpl implements ChatService {
         TripChatMembership member = membershipService.getMembership(tripId, userId);
         List<ChatMessageRow> rows = mapper.selectHistory(tripId, member.joinedAfterMessageId(), beforeMessageId, size + 1);
         boolean hasNext = rows.size() > size;
-        List<ChatMessage> items = new ArrayList<>(rows.stream().limit(size).map(ChatMessage::from).toList());
+        List<ChatMessageRow> pageRows = rows.stream().limit(size).toList();
+        List<ChatMessage> items = new ArrayList<>(assembler.assemble(tripId, pageRows));
         Collections.reverse(items);
         Long cursor = hasNext ? items.getFirst().messageId() : null;
         return CursorResponse.of(items, cursor, hasNext);

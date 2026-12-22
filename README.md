@@ -113,6 +113,35 @@ $env:PLAN_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
 .\mvnw.cmd -B "-Dtest=PlanMySqlIntegrationTest" test
 ```
 
+## 공지사항 관리용 ADMIN 초기 계정
+
+대상 DB와 JWT 설정을 확인하고 새 PowerShell에서 실행합니다. `bootstrap` 프로파일과
+`--app.bootstrap.target=admin`을 함께 지정할 때만 동작합니다. 이메일은 최대 255자,
+비밀번호는 8자 이상이면서 UTF-8 기준 최대 72바이트, 닉네임은 최대 50자입니다.
+실제 값은 커밋하지 말고 비밀번호를 명령행 인자나 로그에 남기지 마세요. SQL 파라미터 로깅도 끕니다.
+
+```powershell
+try {
+    $env:APP_BOOTSTRAP_ADMIN_EMAIL = Read-Host '이메일'
+    $env:APP_BOOTSTRAP_ADMIN_NICKNAME = Read-Host '닉네임'
+    $env:APP_BOOTSTRAP_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host '비밀번호' -AsSecureString)).Password
+    .\mvnw.cmd -B spring-boot:run `
+      "-Dspring-boot.run.profiles=local,bootstrap" `
+      "-Dspring-boot.run.jvmArguments=-Dspring.devtools.restart.enabled=false" `
+      "-Dspring-boot.run.arguments=--app.bootstrap.target=admin"
+} finally {
+    Remove-Item Env:APP_BOOTSTRAP_ADMIN_EMAIL, Env:APP_BOOTSTRAP_ADMIN_NICKNAME, Env:APP_BOOTSTRAP_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+}
+```
+
+`ADMIN seed result=created` 또는 `skipped`를 확인하고 Ctrl+C로 종료합니다.
+같은 이메일의 활성 ADMIN은 비밀번호와 닉네임을 유지합니다. 기존 USER 또는 탈퇴 계정의 이메일,
+신규 계정의 닉네임 중복(탈퇴 포함)은 오류로 중단합니다.
+
+`AdminSeedMySqlIntegrationTest`는 전용 `admin_seed_it_*` 스키마에 `users` 테이블을 생성하고 검증합니다.
+`ADMIN_SEED_IT_DB_URL`, `ADMIN_SEED_IT_DB_USERNAME`, `ADMIN_SEED_IT_DB_PASSWORD`를 설정한 뒤
+`.\mvnw.cmd -B "-Dtest=AdminSeedMySqlIntegrationTest" test`로 실행합니다.
+
 ## 서귀포시 초기 장소 구축
 
 일반 기동에서는 수집기가 등록되지 않습니다. Java 21과 로컬 JWT 설정을 준비하고

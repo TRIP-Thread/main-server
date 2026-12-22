@@ -28,6 +28,8 @@ public interface UserMapper {
 
     void insert(NewUser user);
 
+    void insertAdmin(NewUser user);
+
     int updatePassword(@Param("userId") long userId, @Param("passwordHash") String passwordHash);
 
     int updateNickname(@Param("userId") long userId, @Param("nickname") String nickname);

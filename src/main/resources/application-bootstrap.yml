@@ -2,6 +2,11 @@ server:
   address: 127.0.0.1
   port: 0
 
+# MyBatis의 파라미터 및 결과 로그에 비밀번호 해시가 노출되지 않도록 한다.
+logging:
+  level:
+    com.tripthread.domain.user.mapper: INFO
+
 spring:
   ai:
     openai:

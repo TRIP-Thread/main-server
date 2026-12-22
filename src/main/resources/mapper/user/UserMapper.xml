@@ -59,6 +59,11 @@
         VALUES (#{email}, #{passwordHash}, #{nickname})
     </insert>
 
+    <insert id="insertAdmin">
+        INSERT INTO users (email, password_hash, nickname, role)
+        VALUES (#{email}, #{passwordHash}, #{nickname}, 'ADMIN')
+    </insert>
+
     <update id="updatePassword">
         UPDATE users
         SET password_hash = #{passwordHash}

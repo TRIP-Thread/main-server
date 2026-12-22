@@ -98,10 +98,30 @@ $env:CHAT_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
 DB 환경변수가 없거나 전용 스키마 이름 규칙을 만족하지 않으면 위 통합 테스트는 건너뜁니다.
 단위·MVC·채널 보안 테스트는 DB 없이 기본 Maven 테스트에서 실행합니다.
 
+## AI 추천안 공동 일정 적용
+
+사용자가 확인 화면에서 승인한 뒤 `POST /api/v1/trips/{tripId}/plan/apply-ai`를 호출합니다.
+
+```json
+{"aiItineraryId":301,"expectedVersion":8}
+```
+
+동일 여행방의 `DRAFT` 또는 `SAVED` 추천안을 조회해 현재 기간 안의 DAY에 추천 순서로 배치합니다.
+기간을 초과한 추천 장소와 새 DAY 배치에서 빠진 기존 장소는 후보지로 이동합니다.
+기존 등록 장소는 등록 ID·등록자·등록 시각을 보존하고, 미등록 추천 장소는 다시 등록합니다.
+성공 응답은 `200 OK`와 전체 공동 일정이며, 버전은 한 번 증가합니다.
+확인 후 일정이나 기간이 변경됐으면 `409 PLAN_VERSION_CONFLICT`와 `details.currentVersion`을 반환하므로,
+최신 공동 일정·추천안을 다시 조회하고 사용자 승인을 다시 받아야 합니다.
+
+AI 원본과 채팅 공유 참조는 보존합니다. 적용 과정은 저장된 추천안만 읽으며 LLM을 호출하지 않습니다.
+AI 생성·관리의 공동 일정 조회는 기존 `PlanService.getPlan()` 연동을 사용합니다.
+
 ## 공동 일정 MySQL 통합 테스트
 
 `PlanMySqlIntegrationTest`는 공동 일정 조회·추가·이동·제거·방문 순서 변경을 검증합니다.
 같은 버전의 동시 수정 충돌, 실패 시 롤백, 참여 권한, 공유 장소 참조 보존과 기간 변경 연동도 포함합니다.
+`PlanAiApplicationMySqlIntegrationTest`는 DRAFT/SAVED 적용, 기간 차이, 장소 재등록,
+등록 정보·AI 원본·공유 참조 보존, 재조회 일치, 적용 간/기간 변경과의 경쟁 및 부분 실패 롤백을 검증합니다.
 테스트 전용 `plan_it_*` 스키마에 [스키마 DDL](src/main/resources/db/schema.sql)을 적용합니다.
 적용할 때 `CREATE DATABASE`와 `USE`의 스키마명을 테스트 스키마명으로 바꿉니다.
 `PLAN_IT_DB_URL`이 해당 스키마를 가리킬 때만 이 테스트가 실행됩니다.
@@ -110,7 +130,7 @@ DB 환경변수가 없거나 전용 스키마 이름 규칙을 만족하지 않�
 $env:PLAN_IT_DB_URL = 'jdbc:mysql://127.0.0.1:3306/plan_it_local?serverTimezone=Asia/Seoul'
 $env:PLAN_IT_DB_USERNAME = '<테스트 DB 사용자>'
 $env:PLAN_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
-.\mvnw.cmd -B "-Dtest=PlanMySqlIntegrationTest" test
+.\mvnw.cmd -B "-Dtest=PlanMySqlIntegrationTest,PlanAiApplicationMySqlIntegrationTest" test
 ```
 
 ## 공지사항 관리용 ADMIN 초기 계정

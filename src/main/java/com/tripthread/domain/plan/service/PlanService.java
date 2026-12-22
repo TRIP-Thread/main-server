@@ -1,6 +1,7 @@
 package com.tripthread.domain.plan.service;
 
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ApplyAiItineraryRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
@@ -12,6 +13,8 @@ import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
 public interface PlanService {
 
     PlanResponse getPlan(Long tripId, Long userId);
+
+    PlanResponse applyAiItinerary(Long tripId, Long userId, ApplyAiItineraryRequest request);
 
     PlanPlaceChangeResponse movePlace(Long tripId, Long userId, Long placeId, MovePlanPlaceRequest request);
 

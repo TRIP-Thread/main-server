@@ -8,10 +8,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.plan.dto.request.ApplyAiItineraryRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
+import com.tripthread.domain.plan.dto.response.PlanResponse;
 import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
 import com.tripthread.domain.plan.service.PlanService;
 import com.tripthread.domain.user.enums.UserRole;
@@ -24,6 +26,7 @@ import com.tripthread.global.security.CustomAuthenticationEntryPoint;
 import com.tripthread.global.security.JwtAuthenticationFilter;
 import com.tripthread.global.security.JwtProperties;
 import com.tripthread.global.security.JwtTokenProvider;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -199,6 +202,70 @@ class PlanControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void appliesAiWithAuthenticatedUserAndReturnsFullPlan() throws Exception {
+        LocalDate start = LocalDate.of(2026, 12, 22);
+        when(service.applyAiItinerary(29L, 7L, new ApplyAiItineraryRequest(301L, 4L)))
+                .thenReturn(new PlanResponse(29L, start, start, 1, 5, List.of(),
+                        List.of(new PlanResponse.Day(1, start, List.of()))));
+        mockMvc.perform(post("/api/v1/trips/29/plan/apply-ai")
+                        .header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aiItineraryId\":301,\"expectedVersion\":4}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tripId").value(29))
+                .andExpect(jsonPath("$.data.planningVersion").value(5))
+                .andExpect(jsonPath("$.data.days[0].dayNumber").value(1))
+                .andExpect(jsonPath("$.data.candidates").isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}", "{\"expectedVersion\":0}", "{\"aiItineraryId\":301}",
+            "{\"aiItineraryId\":null,\"expectedVersion\":0}",
+            "{\"aiItineraryId\":0,\"expectedVersion\":0}",
+            "{\"aiItineraryId\":-1,\"expectedVersion\":0}",
+            "{\"aiItineraryId\":301,\"expectedVersion\":null}",
+            "{\"aiItineraryId\":301,\"expectedVersion\":-1}"
+    })
+    void validatesAiApplicationFields(String body) throws Exception {
+        mockMvc.perform(post("/api/v1/trips/29/plan/apply-ai")
+                        .header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"aiItineraryId\":\"301\",\"expectedVersion\":0}",
+            "{\"aiItineraryId\":1.5,\"expectedVersion\":0}",
+            "{\"aiItineraryId\":true,\"expectedVersion\":0}",
+            "{\"aiItineraryId\":9223372036854775808,\"expectedVersion\":0}",
+            "{\"aiItineraryId\":301,\"expectedVersion\":\"0\"}",
+            "{\"aiItineraryId\":301,\"expectedVersion\":0.5}",
+            "{\"aiItineraryId\":301,\"expectedVersion\":false}",
+            "{\"aiItineraryId\":301,\"expectedVersion\":9223372036854775808}", "null", "{"
+    })
+    void rejectsMalformedAiApplicationJson(String body) throws Exception {
+        mockMvc.perform(post("/api/v1/trips/29/plan/apply-ai")
+                        .header(HttpHeaders.AUTHORIZATION, authorization())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_BAD_REQUEST"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void aiApplicationRequiresAuthentication() throws Exception {
+        mockMvc.perform(post("/api/v1/trips/29/plan/apply-ai")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"aiItineraryId\":301,\"expectedVersion\":0}"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 

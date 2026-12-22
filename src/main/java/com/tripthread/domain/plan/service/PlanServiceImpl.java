@@ -1,7 +1,12 @@
 package com.tripthread.domain.plan.service;
 
+import com.tripthread.domain.ai.dto.AiItinerarySnapshot;
+import com.tripthread.domain.ai.dto.AiItinerarySnapshot.Placement;
+import com.tripthread.domain.ai.service.AiItineraryService;
+import com.tripthread.domain.place.service.PlaceService;
 import com.tripthread.domain.plan.domain.PlanPlacement;
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ApplyAiItineraryRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
@@ -18,6 +23,7 @@ import com.tripthread.global.error.ErrorCode;
 import java.time.LocalDate;
 import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +42,8 @@ public class PlanServiceImpl implements PlanService {
 
     private final TripService tripService;
     private final PlanScheduleMapper planScheduleMapper;
+    private final AiItineraryService aiItineraryService;
+    private final PlaceService placeService;
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -146,6 +154,43 @@ public class PlanServiceImpl implements PlanService {
             planScheduleMapper.updateVisitOrders(tripId, targetDay, requestedIds);
         }
         return new ReorderPlanDayResponse(targetDay, requestedIds, planningVersion);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PlanResponse applyAiItinerary(Long tripId, Long userId, ApplyAiItineraryRequest request) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, userId);
+        tripService.incrementPlanningVersion(trip, request.expectedVersion());
+        AiItinerarySnapshot snapshot = aiItineraryService.getItinerarySnapshot(tripId, request.aiItineraryId());
+        List<PlanPlacement> placements = appliedPlacements(snapshot, trip.getTotalDays());
+        List<Long> placeIds = placements.stream().map(PlanPlacement::placeId).toList();
+        if (!placeIds.isEmpty() && !placeService.getPlaceSummaries(placeIds).keySet().containsAll(placeIds)) {
+            throw new BusinessException(ErrorCode.PLACE_NOT_FOUND);
+        }
+
+        // Preserve registration identity and provenance; only replace the room's DAY arrangement.
+        planScheduleMapper.moveAllDayPlacesToCandidates(tripId);
+        if (!placements.isEmpty()) {
+            planScheduleMapper.upsertPlacements(tripId, userId, placements);
+        }
+        return getPlan(tripId, userId);
+    }
+
+    private List<PlanPlacement> appliedPlacements(AiItinerarySnapshot snapshot, long totalDays) {
+        List<PlanPlacement> placements = new ArrayList<>();
+        Map<Integer, Integer> orders = new HashMap<>();
+        var seen = new HashSet<Long>();
+        for (Placement place : snapshot.places().stream()
+                .sorted(Comparator.comparingInt(Placement::dayNumber).thenComparingInt(Placement::visitOrder)).toList()) {
+            if (place.placeId() == null || place.dayNumber() < 1 || place.dayNumber() > snapshot.totalDays()
+                    || place.visitOrder() < 1 || !seen.add(place.placeId())) {
+                throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR);
+            }
+            Integer day = place.dayNumber() > totalDays ? null : place.dayNumber();
+            Integer order = day == null ? null : orders.merge(day, 1, Integer::sum);
+            placements.add(new PlanPlacement(place.placeId(), day, order));
+        }
+        return placements;
     }
 
     private Integer validateDay(Trip trip, Long dayNumber) {

@@ -170,6 +170,19 @@ class OpenApiSecurityTest {
     }
 
     @Test
+    void publishesAiApplicationWithRequiredVersionAndFullPlanResponse() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/plan/apply-ai'].post.summary")
+                        .value("AI 추천 일정 적용"))
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/plan/apply-ai'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.components.schemas.ApplyAiItineraryRequest.required",
+                        containsInAnyOrder("aiItineraryId", "expectedVersion")))
+                .andExpect(jsonPath("$.components.schemas.ApplyAiItineraryRequest.properties.aiItineraryId.type")
+                        .value("integer"));
+    }
+
+    @Test
     void publishesPublicNoticeReadsAndProtectedWrites() throws Exception {
         String list = "$.paths['/api/v1/notices']";
         String detail = "$.paths['/api/v1/notices/{noticeId}']";

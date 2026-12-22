@@ -1,6 +1,7 @@
 package com.tripthread.domain.plan.controller;
 
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
+import com.tripthread.domain.plan.dto.request.ApplyAiItineraryRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
@@ -41,6 +42,16 @@ public class PlanController {
             @PathVariable Long tripId
     ) {
         return ApiResponse.ok(planService.getPlan(tripId, principal.userId()));
+    }
+
+    @PostMapping("/apply-ai")
+    @Operation(summary = "AI 추천 일정 적용", description = "승인한 추천안으로 DAY 배치를 교체하고 초과 DAY 장소는 후보지에 배치합니다.")
+    public ApiResponse<PlanResponse> applyAiItinerary(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable Long tripId,
+            @Valid @RequestBody ApplyAiItineraryRequest request
+    ) {
+        return ApiResponse.ok(planService.applyAiItinerary(tripId, principal.userId(), request));
     }
 
     @PatchMapping("/places/{placeId}")

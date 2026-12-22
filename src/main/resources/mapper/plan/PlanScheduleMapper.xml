@@ -24,6 +24,24 @@
         ORDER BY placement.day_number, placement.visit_order, placement.id
     </select>
 
+    <update id="moveAllDayPlacesToCandidates">
+        UPDATE trip_plan_places
+        SET day_number = NULL, visit_order = NULL
+        WHERE trip_id = #{tripId} AND day_number IS NOT NULL
+    </update>
+
+    <insert id="upsertPlacements">
+        INSERT INTO trip_plan_places (trip_id, place_id, day_number, visit_order, added_by_user_id)
+        VALUES
+        <foreach collection="placements" item="place" separator=",">
+            (#{tripId}, #{place.placeId}, #{place.dayNumber,jdbcType=INTEGER},
+             #{place.visitOrder,jdbcType=INTEGER}, #{userId})
+        </foreach>
+        AS requested
+        ON DUPLICATE KEY UPDATE
+            day_number = requested.day_number, visit_order = requested.visit_order
+    </insert>
+
     <select id="existsPlace" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM places WHERE id = #{placeId})
     </select>

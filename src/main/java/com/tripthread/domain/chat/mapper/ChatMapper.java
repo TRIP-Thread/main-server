@@ -9,6 +9,8 @@ import org.apache.ibatis.annotations.Param;
 public interface ChatMapper {
     void insertText(StoredChatMessage message);
 
+    void insertShare(StoredChatMessage message);
+
     ChatMessageRow selectById(Long messageId);
 
     List<ChatMessageRow> selectHistory(

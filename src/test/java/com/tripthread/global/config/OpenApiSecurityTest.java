@@ -10,6 +10,7 @@ import com.tripthread.domain.ai.mapper.AiItineraryMapper;
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.chat.mapper.ChatMapper;
+import com.tripthread.domain.chat.mapper.ChatSharingMapper;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper;
 import com.tripthread.domain.feed.mapper.FeedMapper;
 import com.tripthread.domain.feed.mapper.PostWithdrawalMapper;
@@ -18,6 +19,7 @@ import com.tripthread.domain.notice.mapper.NoticeMapper;
 import com.tripthread.domain.place.mapper.PlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
 import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
+import com.tripthread.domain.plan.mapper.PlanRegistrationMapper;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
 import com.tripthread.domain.trip.mapper.TripChatMapper;
 import com.tripthread.domain.trip.mapper.TripListMapper;
@@ -45,7 +47,8 @@ import org.springframework.transaction.PlatformTransactionManager;
         TripListMapper.class, TripMapper.class, TripMemberMapper.class,
         UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
         JavaMailSender.class, PlatformTransactionManager.class, AiGenerationMapper.class,
-        ChatMapper.class, TripChatMapper.class, PostWithdrawalMapper.class, FeedMapper.class, FeedCommandMapper.class
+        ChatMapper.class, TripChatMapper.class, ChatSharingMapper.class, PlanRegistrationMapper.class,
+        PostWithdrawalMapper.class, FeedMapper.class, FeedCommandMapper.class
 })
 class OpenApiSecurityTest {
 
@@ -130,6 +133,17 @@ class OpenApiSecurityTest {
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages/read'].post.summary")
                         .value("채팅 읽음 처리"))
                 .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages/read'].post.requestBody").doesNotExist());
+    }
+
+    @Test
+    void publishesChatSharingOperationsAndHidesValidationHelper() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/messages/share'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/trips/{tripId}/shared-places'].get.summary")
+                        .value("공유 장소 모아보기"))
+                .andExpect(jsonPath("$.components.schemas.ShareMessageRequest.properties.type").exists())
+                .andExpect(jsonPath("$.components.schemas.ShareMessageRequest.properties.targetValid").doesNotExist());
     }
 
     @Test

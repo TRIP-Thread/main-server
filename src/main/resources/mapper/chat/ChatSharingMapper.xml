@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.chat.mapper.ChatSharingMapper">
+    <resultMap id="reference" type="com.tripthread.domain.chat.mapper.SharedPlaceReference">
+        <constructor>
+            <arg column="message_id" javaType="java.lang.Long"/>
+            <arg column="place_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="sharedPlace" type="com.tripthread.domain.chat.mapper.SharedPlaceRow">
+        <constructor>
+            <idArg column="place_id" javaType="java.lang.Long"/>
+            <arg column="last_shared_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insertReferences">
+        INSERT INTO chat_message_places (trip_id, message_id, place_id)
+        VALUES
+        <foreach collection="placeIds" item="placeId" separator=",">
+            (#{tripId}, #{messageId}, #{placeId})
+        </foreach>
+    </insert>
+
+    <select id="selectReferences" resultMap="reference">
+        SELECT message_id, place_id FROM chat_message_places
+        WHERE trip_id = #{tripId} AND message_id IN
+        <foreach collection="messageIds" item="messageId" open="(" close=")" separator=",">
+            #{messageId}
+        </foreach>
+        ORDER BY id
+    </select>
+
+    <select id="countSharedPlaces" resultType="long">
+        SELECT COUNT(DISTINCT place_id) FROM chat_message_places WHERE trip_id = #{tripId}
+    </select>
+
+    <select id="selectSharedPlaces" resultMap="sharedPlace">
+        SELECT place_id, MAX(created_at) AS last_shared_at
+        FROM chat_message_places
+        WHERE trip_id = #{tripId}
+        GROUP BY place_id
+        ORDER BY last_shared_at DESC, place_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+</mapper>

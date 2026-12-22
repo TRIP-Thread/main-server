@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tripthread.domain.feed.dto.PostShareData;
+import com.tripthread.domain.feed.dto.response.PostLikeResponse;
 import com.tripthread.domain.feed.dto.response.PostSummaryResponse;
 import com.tripthread.domain.feed.dto.response.PostSummaryResponse.SummaryImage;
+import com.tripthread.domain.feed.service.FeedCommandService;
 import com.tripthread.domain.feed.service.FeedService;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import com.tripthread.domain.place.service.PlaceService;
@@ -34,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 class FeedMySqlIntegrationTest {
 
     @Autowired private FeedService feed;
+    @Autowired private FeedCommandService commands;
     @Autowired private PlaceService places;
     @Autowired private JdbcTemplate jdbc;
 
@@ -73,6 +76,52 @@ class FeedMySqlIntegrationTest {
                 (3, 12, 'deleted', 1), (4, 12, 'gone', 1), (5, 12, 'old', 1), (6, 13, 'deleted-ai', 1)
                 """);
         jdbc.update("INSERT INTO post_likes (user_id, post_id) VALUES (7, 2), (8, 2), (8, 1)");
+    }
+
+    @Test
+    void missingDeletedAndWithdrawnTakePriorityOverOwnership() {
+        for (long id : List.of(3L, 4L, 6L, 99L)) {
+            assertError(() -> commands.updatePost(8, id, "수정"), ErrorCode.FEED_POST_NOT_FOUND);
+            assertError(() -> commands.deletePost(8, id), ErrorCode.FEED_POST_NOT_FOUND);
+            assertError(() -> commands.likePost(8, id), ErrorCode.FEED_POST_NOT_FOUND);
+            assertError(() -> commands.unlikePost(8, id), ErrorCode.FEED_POST_NOT_FOUND);
+        }
+        for (long id : List.of(1L, 5L)) {
+            assertError(() -> commands.updatePost(7, id, "수정"), ErrorCode.FEED_FORBIDDEN);
+            assertError(() -> commands.deletePost(7, id), ErrorCode.FEED_FORBIDDEN);
+        }
+        assertError(() -> commands.updatePost(7, 3, "수정"), ErrorCode.FEED_POST_NOT_FOUND);
+        assertError(() -> commands.deletePost(7, 3), ErrorCode.FEED_POST_NOT_FOUND);
+        assertError(() -> commands.updatePost(9, 1, "수정"), ErrorCode.COMMON_UNAUTHORIZED);
+        assertError(() -> commands.deletePost(9, 99), ErrorCode.COMMON_UNAUTHORIZED);
+        assertError(() -> commands.likePost(9, 1), ErrorCode.COMMON_UNAUTHORIZED);
+        assertError(() -> commands.unlikePost(9, 1), ErrorCode.COMMON_UNAUTHORIZED);
+    }
+
+    @Test
+    void missingAuthorIsForbiddenForMutationEvenWithoutAiFlag() {
+        jdbc.update("INSERT INTO posts (id, content, is_ai_generated) VALUES (10, '작성자 없음', FALSE)");
+        assertError(() -> commands.updatePost(7, 10, "수정"), ErrorCode.FEED_FORBIDDEN);
+        assertError(() -> commands.deletePost(7, 10), ErrorCode.FEED_FORBIDDEN);
+        assertError(() -> commands.likePost(7, 10), ErrorCode.FEED_POST_NOT_FOUND);
+    }
+
+    @Test
+    void aiLikesAreIdempotentAndIncludeOtherUsers() {
+        for (int i = 0; i < 2; i++) {
+            assertThat(commands.likePost(7, 1)).isEqualTo(new PostLikeResponse(1, true, 2));
+        }
+        assertThat(feed.getPost(7, 1).liked()).isTrue();
+        for (int i = 0; i < 2; i++) {
+            assertThat(commands.unlikePost(7, 1)).isEqualTo(new PostLikeResponse(1, false, 1));
+        }
+        assertThat(feed.getPost(7, 1).liked()).isFalse();
+        assertThat(feed.getPost(8, 1).liked()).isTrue();
+    }
+
+    private void assertError(Runnable action, ErrorCode code) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 
     @Test

@@ -15,6 +15,8 @@ record GenerationRun(
         String model, long startedAt
 ) {
     static final Duration TIMEOUT = Duration.ofSeconds(30);
+    // 마지막 기한 검사 이후의 커밋 또는 실패 상태 기록에 여유를 둔다.
+    private static final Duration FINALIZATION_RESERVE = Duration.ofMillis(200);
     static final int RUNNING_TTL_SECONDS = (int) TIMEOUT.toSeconds() + 10;
 
     Long tripId() {
@@ -31,8 +33,12 @@ record GenerationRun(
         }
     }
 
+    long responseNanosLeft() {
+        return Math.max(0, TIMEOUT.toNanos() - (System.nanoTime() - startedAt));
+    }
+
     Duration remaining() {
-        long nanos = TIMEOUT.toNanos() - (System.nanoTime() - startedAt);
+        long nanos = responseNanosLeft() - FINALIZATION_RESERVE.toNanos();
         if (nanos < TimeUnit.MILLISECONDS.toNanos(1) || Thread.currentThread().isInterrupted()) {
             throw new BusinessException(ErrorCode.AI_GENERATION_TIMEOUT);
         }

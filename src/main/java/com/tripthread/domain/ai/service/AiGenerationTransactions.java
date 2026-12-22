@@ -31,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class AiGenerationTransactions {
 
+    static final int FAILURE_TIMEOUT_SECONDS = 2;
+
     private final TripService trips;
     private final UserService users;
     private final PlanService plans;
@@ -98,7 +100,7 @@ class AiGenerationTransactions {
         return detail;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = FAILURE_TIMEOUT_SECONDS)
     void fail(GenerationRun run, ErrorCode error) {
         // 이미 다른 요청이 고아 로그를 만료했다면 상태를 되돌리지 않는다.
         mapper.fail(run.callId(), run.durationMillis(), error == ErrorCode.AI_GENERATION_TIMEOUT, error.name());

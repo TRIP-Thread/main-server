@@ -81,6 +81,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(properties = {
         "app.jwt.secret=ai-itinerary-integration-test-key-with-at-least-32-bytes",
         "spring.ai.openai.api-key=ai-itinerary-integration-test",
+        "spring.ai.openai.chat.options.model=itinerary-test-model",
         "app.storage.upload-dir=./target/test-uploads"
 })
 @AutoConfigureMockMvc
@@ -341,6 +342,7 @@ class AiItineraryMySqlIntegrationTest {
         assertThat(trips.requireActiveMember(trip, member).getPlanningVersion()).isZero();
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM ai_call_logs WHERE trip_id=? AND user_id=? AND status='SUCCEEDED'
+                  AND model_name='itinerary-test-model'
                   AND duration_ms IS NOT NULL AND finished_at >= created_at
                   AND ABS(TIMESTAMPDIFF(SECOND, created_at, UTC_TIMESTAMP() + INTERVAL 9 HOUR)) < 60
                 """, Integer.class, trip, member)).isEqualTo(3);

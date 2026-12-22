@@ -65,7 +65,17 @@ JWT 서명 키는 32바이트 이상으로 만들어 로컬 설정의 `app.jwt.s
 한 연결은 한 여행방에 속합니다. 현재 참여 이후 내역만 조회할 수 있으며, 이탈하면 해당 방의 모든 연결을 종료합니다.
 인증·권한 오류는 STOMP ERROR 후 연결을 종료하고, 입력 오류는 요청한 세션의 오류 큐에 전달합니다.
 Swagger에서는 REST를 확인할 수 있고, 실시간 송수신은 STOMP 클라이언트로 확인합니다.
-장소·게시물 공유와 공유 장소 모아보기는 후속 구현 범위입니다.
+
+- 공유: `POST /api/v1/trips/{tripId}/messages/share`
+  - 장소: `{"type":"PLACE_SHARE","placeId":1}`
+  - 게시물: `{"type":"POST_SHARE","postId":1}`
+  - 201 응답의 메시지와 같은 카드를 커밋 후 위 구독 경로로 발행합니다.
+- 공유 장소: `GET /api/v1/trips/{tripId}/shared-places?page=0&size=20` (size 최대 50)
+
+공유 당시 장소 참조를 저장하므로 원본 게시물이 삭제되거나 작성자가 탈퇴해도 장소는 보존됩니다.
+이용 불가 게시물은 `post.deleted=true`이고 작성자·본문·썸네일은 null입니다.
+카드와 모아보기의 등록 상태는 조회 시점의 해당 방 공동 일정을 반영합니다.
+모아보기는 참여 전 공유까지 포함한 방 전체 장소를 중복 제거하고 최근 공유 시각·장소 ID 내림차순으로 정렬합니다.
 
 ### 채팅 MySQL 및 실제 STOMP 통합 테스트
 
@@ -79,10 +89,13 @@ Swagger에서는 REST를 확인할 수 있고, 실시간 송수신은 STOMP 클�
 $env:CHAT_IT_DB_URL = 'jdbc:mysql://127.0.0.1:3306/chat_it_local?serverTimezone=Asia/Seoul'
 $env:CHAT_IT_DB_USERNAME = '<테스트 DB 사용자>'
 $env:CHAT_IT_DB_PASSWORD = '<테스트 DB 비밀번호>'
-.\mvnw.cmd -B "-Dtest=ChatMySqlIntegrationTest,ChatWebSocketMySqlIntegrationTest" test
+.\mvnw.cmd -B "-Dtest=ChatMySqlIntegrationTest,ChatSharingMySqlIntegrationTest,ChatSharingPersistenceMySqlIntegrationTest,ChatWebSocketMySqlIntegrationTest" test
 ```
 
-DB 환경변수가 없거나 전용 스키마 이름 규칙을 만족하지 않으면 두 통합 테스트는 건너뜁니다.
+`ChatSharingMySqlIntegrationTest`는 공유 요청·카드·참조 보존·등록 상태·모아보기·참여 경계·롤백을,
+`ChatSharingPersistenceMySqlIntegrationTest`는 참조 저장·중복 집계·공동 일정 상태 조회를 검증합니다.
+실제 STOMP 테스트에는 REST 응답과 수신 카드 일치, 공유 롤백 및 재입장 검증도 포함됩니다.
+DB 환경변수가 없거나 전용 스키마 이름 규칙을 만족하지 않으면 위 통합 테스트는 건너뜁니다.
 단위·MVC·채널 보안 테스트는 DB 없이 기본 Maven 테스트에서 실행합니다.
 
 ## 공동 일정 MySQL 통합 테스트

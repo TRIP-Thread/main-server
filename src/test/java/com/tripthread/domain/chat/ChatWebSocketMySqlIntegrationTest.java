@@ -2,7 +2,11 @@ package com.tripthread.domain.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.chat.dto.request.ShareMessageRequest;
+import com.tripthread.domain.chat.service.ChatSharingService;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.security.JwtProperties;
 import com.tripthread.global.security.JwtTokenProvider;
@@ -30,6 +34,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageHandler;
@@ -61,6 +66,75 @@ class ChatWebSocketMySqlIntegrationTest extends ChatMySqlTestSupport {
     @Autowired @Qualifier("clientInboundChannel") private AbstractMessageChannel inbound;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private JwtProperties jwtProperties;
+    @Autowired private ChatSharingService sharing;
+
+    @Test
+    void restSharesPublishTheSamePlaceAndPostCardsToSenderAndMember() throws Exception {
+        User owner = user();
+        User member = user();
+        long tripId = trip(owner);
+        join(tripId, owner, member);
+        long first = sharingPlace();
+        long second = sharingPlace();
+        long postId = sharingPost(owner, false, List.of(second, first, second));
+        try (Client a = connect(owner, tripId); Client b = connect(member, tripId)) {
+            a.subscribe(topic(tripId));
+            b.subscribe(topic(tripId));
+            for (String body : List.of(
+                    "{\"type\":\"PLACE_SHARE\",\"placeId\":" + first + "}",
+                    "{\"type\":\"POST_SHARE\",\"postId\":" + postId + "}")) {
+                String response = mvc.perform(post("/api/v1/trips/{tripId}/messages/share", tripId)
+                                .header("Authorization", owner.auth())
+                                .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+                JsonNode card = json.readTree(response).get("data");
+                assertThat(a.message()).isEqualTo(card);
+                assertThat(b.message()).isEqualTo(card);
+                assertThat(card.get("content").isNull()).isTrue();
+                assertThat(card.get("places").get(0).get("registration").get("status").stringValue())
+                        .isEqualTo("UNREGISTERED");
+            }
+            var history = chat.getMessages(tripId, member.id(), null, 30).items();
+            assertThat(history).hasSize(2);
+            assertThat(history.getLast().places()).extracting(place -> place.placeId())
+                    .containsExactly(second, first);
+        }
+    }
+
+    @Test
+    void sharesPublishOnlyAfterCommitAndRespectDepartureAndRejoin() throws Exception {
+        User owner = user();
+        User member = user();
+        long tripId = trip(owner);
+        join(tripId, owner, member);
+        long placeId = sharingPlace();
+        ShareMessageRequest request = new ShareMessageRequest("PLACE_SHARE", placeId, null);
+        try (Client a = connect(owner, tripId); Client oldMember = connect(member, tripId)) {
+            a.subscribe(topic(tripId));
+            oldMember.subscribe(topic(tripId));
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                sharing.share(tripId, owner.id(), request);
+                status.setRollbackOnly();
+            });
+            assertThat(a.frames.poll(400, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(oldMember.frames.poll(400, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(sharing.getSharedPlaces(tripId, owner.id(), 0, 20).items()).isEmpty();
+            assertThat(chat.getMessages(tripId, owner.id(), null, 30).items()).isEmpty();
+            trips.leaveTrip(tripId, member.id());
+            assertThat(oldMember.closed.await(5, TimeUnit.SECONDS)).isTrue();
+            sharing.share(tripId, owner.id(), request);
+            a.message();
+            join(tripId, owner, member);
+            try (Client rejoined = connect(member, tripId)) {
+                rejoined.subscribe(topic(tripId));
+                assertThat(chat.getMessages(tripId, member.id(), null, 30).items()).isEmpty();
+                assertThat(sharing.getSharedPlaces(tripId, member.id(), 0, 20).items()).hasSize(1);
+                var committed = sharing.share(tripId, owner.id(), request);
+                assertThat(a.message().get("messageId").longValue()).isEqualTo(committed.messageId());
+                assertThat(rejoined.message().get("messageId").longValue()).isEqualTo(committed.messageId());
+            }
+        }
+    }
 
     @Test
     void sendsTextToBothMembersAndSenderAndPersistsTheAuthenticatedSender() throws Exception {

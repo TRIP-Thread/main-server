@@ -11,6 +11,7 @@
             <arg column="message_type" javaType="java.lang.String"/>
             <arg column="content" javaType="java.lang.String"/>
             <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="post_id" javaType="java.lang.Long"/>
         </constructor>
     </resultMap>
 
@@ -18,12 +19,17 @@
         m.id, m.trip_id, m.sender_user_id,
         CASE WHEN u.deleted_at IS NULL THEN u.nickname ELSE '탈퇴한 사용자' END AS nickname,
         CASE WHEN u.deleted_at IS NULL THEN u.profile_image_url ELSE NULL END AS profile_image_url,
-        m.message_type, m.content, m.created_at
+        m.message_type, m.content, m.created_at, m.post_id
     </sql>
 
     <insert id="insertText" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO chat_messages (trip_id, sender_user_id, message_type, content)
         VALUES (#{tripId}, #{senderUserId}, 'TEXT', #{content})
+    </insert>
+
+    <insert id="insertShare" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO chat_messages (trip_id, sender_user_id, message_type, post_id)
+        VALUES (#{tripId}, #{senderUserId}, #{type}, #{postId,jdbcType=BIGINT})
     </insert>
 
     <select id="selectById" resultMap="message">

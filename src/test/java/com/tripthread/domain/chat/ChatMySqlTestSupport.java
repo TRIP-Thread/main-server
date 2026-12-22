@@ -62,6 +62,30 @@ abstract class ChatMySqlTestSupport {
         return chat.sendText(tripId, user.id(), memberships.getMembership(tripId, user.id()), text);
     }
 
+    protected long sharingPlace() {
+        String unique = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO places(external_id, name, region, category, address, latitude, longitude, thumbnail_url)
+                VALUES (?, 'shared place', 'Jeju', 'CAFE', 'Jeju', 33.2500001, 126.5000002, 'https://example.test/place.jpg')
+                """, unique);
+        return jdbc.queryForObject("SELECT id FROM places WHERE external_id = ?", Long.class, unique);
+    }
+
+    protected long sharingPost(User author, boolean aiGenerated, java.util.List<Long> placeIds) {
+        String content = "post-" + UUID.randomUUID();
+        Long authorId = author == null ? null : author.id();
+        jdbc.update("INSERT INTO posts(author_id, content, is_ai_generated, place_mode) VALUES (?, ?, ?, ?)",
+                authorId, content, aiGenerated, placeIds.size() > 1 ? "MULTI" : "SINGLE");
+        long postId = jdbc.queryForObject("SELECT id FROM posts WHERE content = ?", Long.class, content);
+        int order = 1;
+        for (Long placeId : placeIds) {
+            jdbc.update("INSERT INTO post_images(post_id, place_id, image_url, sort_order) VALUES (?, ?, ?, ?)",
+                    postId, placeId, "https://example.test/post/" + order + ".jpg", order);
+            order++;
+        }
+        return postId;
+    }
+
     protected record User(long id, String token) {
         String auth() {
             return "Bearer " + token;

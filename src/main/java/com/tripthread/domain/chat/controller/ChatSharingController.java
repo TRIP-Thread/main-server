@@ -4,15 +4,19 @@ import com.tripthread.domain.chat.dto.request.ShareMessageRequest;
 import com.tripthread.domain.chat.dto.response.ChatMessage;
 import com.tripthread.domain.chat.dto.response.SharedPlaceItem;
 import com.tripthread.domain.chat.service.ChatSharingService;
+import com.tripthread.global.error.BusinessException;
+import com.tripthread.global.error.ErrorCode;
 import com.tripthread.global.response.ApiResponse;
 import com.tripthread.global.response.PageResponse;
 import com.tripthread.global.security.AuthPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,8 +37,12 @@ public class ChatSharingController {
     @Operation(summary = "장소·게시물 공유", description = "공유 당시 장소 참조를 저장하고 커밋 후 공유 메시지를 발행합니다.")
     public ResponseEntity<ApiResponse<ChatMessage>> share(
             @AuthenticationPrincipal AuthPrincipal principal, @PathVariable Long tripId,
-            @RequestBody ShareMessageRequest request
+            @Valid @RequestBody ShareMessageRequest request, BindingResult validation
     ) {
+        // Keep the sharing-specific error contract without changing global validation handling.
+        if (validation.hasErrors()) {
+            throw new BusinessException(ErrorCode.CHAT_SHARE_TARGET_INVALID);
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(service.share(tripId, principal.userId(), request)));
     }

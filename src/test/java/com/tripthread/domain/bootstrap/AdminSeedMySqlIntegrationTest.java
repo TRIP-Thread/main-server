@@ -4,8 +4,10 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.doAnswer;
 
 import com.tripthread.domain.user.enums.UserRole;
+import com.tripthread.domain.user.mapper.UserMapper;
 import com.tripthread.domain.user.service.AdminUserSeedService;
 import com.tripthread.domain.user.service.UserService;
 import com.tripthread.global.error.BusinessException;
@@ -32,6 +34,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @Tag("integration")
 @EnabledIfEnvironmentVariable(named = "ADMIN_SEED_IT_DB_URL", matches = "jdbc:mysql://[^/]+/admin_seed_it_[a-z0-9_]+(\\?.*)?")
@@ -50,6 +53,7 @@ class AdminSeedMySqlIntegrationTest {
     @Autowired private UserService users;
     @Autowired private AdminUserSeedService admins;
     @Autowired private PasswordEncoder encoder;
+    @MockitoSpyBean private UserMapper mapper;
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry registry) {
@@ -104,6 +108,28 @@ class AdminSeedMySqlIntegrationTest {
         assertThatThrownBy(() -> admins.createAdminIfAbsent(fresh, hash, nickname)).hasMessageContaining("닉네임");
         assertThat(users.existsByEmailIncludingWithdrawn(fresh)).isFalse();
         assertThat(users.findAuthAccountByEmail(email).orElseThrow().withdrawn()).isTrue();
+    }
+
+    @Test
+    void concurrentSeedsForSameEmailCreateOneAdminAndSkipTheOther() throws Exception {
+        String email = UUID.randomUUID() + "@example.org";
+        String nickname = UUID.randomUUID().toString();
+        String hash = encoder.encode(PASSWORD);
+        var checkedNickname = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE nickname = ?", Integer.class, nickname);
+            assertThat(count).isZero();
+            checkedNickname.await(10, SECONDS);
+            return false;
+        }).when(mapper).existsByNicknameIncludingWithdrawn(nickname);
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> admins.createAdminIfAbsent(email, hash, nickname));
+            var second = pool.submit(() -> admins.createAdminIfAbsent(email, hash, nickname));
+            assertThat(Arrays.asList(first.get(20, SECONDS), second.get(20, SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, email)).isOne();
     }
 
     @Test

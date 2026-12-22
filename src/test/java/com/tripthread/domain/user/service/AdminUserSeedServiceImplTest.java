@@ -73,7 +73,40 @@ class AdminUserSeedServiceImplTest {
     }
 
     private void existing(UserRole role, boolean withdrawn) {
-        when(mapper.findAuthAccountByEmailForUpdate(EMAIL)).thenReturn(Optional.of(
-                new UserAuthAccount(1L, EMAIL, "old-hash", "old-name", null, role, withdrawn)));
+        when(mapper.findAuthAccountByEmailForUpdate(EMAIL)).thenReturn(Optional.of(account(role, withdrawn)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"uk_users_email", "uk_users_nickname"})
+    void skipsConcurrentAdminRegardlessOfWhichKeyReportsTheCollision(String key) {
+        when(mapper.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(UserRole.ADMIN, false)));
+        doThrow(new DuplicateKeyException("Duplicate entry for key '" + key + "'"))
+                .when(mapper).insertAdmin(any(NewUser.class));
+
+        assertThat(service.createAdminIfAbsent(EMAIL, HASH, NICKNAME)).isFalse();
+    }
+
+    @Test
+    void skipsConcurrentAdminThatAlreadyReservedTheNickname() {
+        when(mapper.existsByNicknameIncludingWithdrawn(NICKNAME)).thenReturn(true);
+        when(mapper.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(UserRole.ADMIN, false)));
+
+        assertThat(service.createAdminIfAbsent(EMAIL, HASH, NICKNAME)).isFalse();
+        verify(mapper, never()).insertAdmin(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"USER,false,USER", "ADMIN,true,탈퇴"})
+    void rejectsConcurrentAccountThatIsNotAnActiveAdmin(UserRole role, boolean withdrawn, String reason) {
+        when(mapper.findAuthAccountByEmail(EMAIL)).thenReturn(Optional.of(account(role, withdrawn)));
+        doThrow(new DuplicateKeyException("Duplicate entry for key 'uk_users_email'"))
+                .when(mapper).insertAdmin(any(NewUser.class));
+
+        assertThatThrownBy(() -> service.createAdminIfAbsent(EMAIL, HASH, NICKNAME))
+                .isInstanceOf(BusinessException.class).hasMessageContaining(reason);
+    }
+
+    private UserAuthAccount account(UserRole role, boolean withdrawn) {
+        return new UserAuthAccount(1L, EMAIL, "old-hash", "old-name", null, role, withdrawn);
     }
 }

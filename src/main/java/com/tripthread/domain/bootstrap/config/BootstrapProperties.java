@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Profile;
 @ConfigurationProperties("app.bootstrap")
 public record BootstrapProperties(Target target, Options summaries, Options feeds) {
 
-    public enum Target { PLACES, SUMMARIES, FEEDS }
+    public enum Target { PLACES, SUMMARIES, FEEDS, ADMIN }
     public enum Mode { SAMPLE, FULL }
 
     public record Options(Mode mode, Integer maxRequests) {

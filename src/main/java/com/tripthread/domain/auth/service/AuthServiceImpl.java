@@ -146,6 +146,12 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
+    public void revokeAllRefreshTokens(long userId) {
+        refreshTokenMapper.revokeAllActive(userId);
+    }
+
+    @Override
+    @Transactional
     public void resetPassword(PasswordResetRequest request) {
         validateNewPassword(request.newPassword(), request.newPasswordConfirm());
         long verificationId = verificationToken.requireVerificationId(

@@ -5,20 +5,27 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.ai.mapper.AiItineraryMapper;
 import com.tripthread.domain.auth.mapper.EmailVerificationCodeMapper;
 import com.tripthread.domain.auth.mapper.RefreshTokenMapper;
 import com.tripthread.domain.chat.mapper.ChatMapper;
 import com.tripthread.domain.chat.mapper.ChatSharingMapper;
+import com.tripthread.domain.plan.mapper.PlanRegistrationMapper;
+import com.tripthread.domain.feed.mapper.FeedCommandMapper;
+import com.tripthread.domain.feed.mapper.FeedMapper;
+import com.tripthread.domain.feed.mapper.PostWithdrawalMapper;
 import com.tripthread.domain.invitation.mapper.InvitationMapper;
+import com.tripthread.domain.notice.mapper.NoticeMapper;
+import com.tripthread.domain.place.mapper.PlaceMapper;
 import com.tripthread.domain.place.mapper.PlaceSeedMapper;
 import com.tripthread.domain.plan.mapper.PlanPlaceMapper;
-import com.tripthread.domain.plan.mapper.PlanRegistrationMapper;
 import com.tripthread.domain.plan.mapper.PlanScheduleMapper;
 import com.tripthread.domain.trip.mapper.TripChatMapper;
 import com.tripthread.domain.trip.mapper.TripListMapper;
 import com.tripthread.domain.trip.mapper.TripMapper;
 import com.tripthread.domain.trip.mapper.TripMemberMapper;
 import com.tripthread.domain.user.mapper.UserMapper;
+import com.tripthread.domain.user.mapper.UserQueryMapper;
 import com.tripthread.domain.user.mapper.UserSummaryMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,11 +41,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @MockitoBean(types = {
-        EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class,
-        PlanPlaceMapper.class, PlaceSeedMapper.class, TripListMapper.class, TripMapper.class, TripMemberMapper.class,
-        UserMapper.class, UserSummaryMapper.class, JavaMailSender.class, PlatformTransactionManager.class,
-        ChatMapper.class, TripChatMapper.class,
-        ChatSharingMapper.class, PlanRegistrationMapper.class
+        EmailVerificationCodeMapper.class, RefreshTokenMapper.class, InvitationMapper.class, NoticeMapper.class,
+        PlaceMapper.class, PlanPlaceMapper.class, PlaceSeedMapper.class,
+        TripListMapper.class, TripMapper.class, TripMemberMapper.class,
+        UserMapper.class, UserQueryMapper.class, UserSummaryMapper.class,
+        JavaMailSender.class, PlatformTransactionManager.class,
+        ChatMapper.class, TripChatMapper.class, ChatSharingMapper.class, PlanRegistrationMapper.class, PostWithdrawalMapper.class, FeedMapper.class, FeedCommandMapper.class
 })
 class OpenApiSecurityTest {
 
@@ -47,6 +55,63 @@ class OpenApiSecurityTest {
 
     @MockitoBean
     private PlanScheduleMapper planScheduleMapper;
+
+    @MockitoBean
+    private AiItineraryMapper aiItineraryMapper;
+
+    @Test
+    void publishesAiItineraryOperationsWithInheritedBearerSecurity() throws Exception {
+        String path = "/api/v1/trips/{tripId}/ai-itineraries";
+        String detail = path + "/{aiItineraryId}";
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['" + path + "'].get.summary").value("저장된 AI 일정 목록 조회"))
+                .andExpect(jsonPath("$.paths['" + detail + "'].get.summary").value("AI 추천 일정 상세 조회"))
+                .andExpect(jsonPath("$.paths['" + detail + "'].delete.summary").value("저장된 AI 일정 삭제"))
+                .andExpect(jsonPath("$.paths['" + detail + "/save'].post.summary").value("AI 추천 일정 저장"))
+                .andExpect(jsonPath("$.paths['" + detail + "/save'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.components.schemas.SaveAiItineraryRequest.properties.title.type").value("string"));
+    }
+
+    @Test
+    void publishesFeedCommandsWithJsonAndImageParts() throws Exception {
+        String multipart = "$.paths['/api/v1/posts'].post.requestBody.content['multipart/form-data']";
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].post.responses['201']").exists())
+                .andExpect(jsonPath(multipart + ".schema.required").value(containsInAnyOrder("request", "images")))
+                .andExpect(jsonPath(multipart + ".encoding.request.contentType").value("application/json"))
+                .andExpect(jsonPath(multipart + ".schema.properties.images.items.format").value("binary"))
+                .andExpect(jsonPath(multipart + ".schema.properties.images.minItems").value(1))
+                .andExpect(jsonPath(multipart + ".schema.properties.images.maxItems").value(5))
+                .andExpect(jsonPath(multipart + ".schema.properties.request['$ref']")
+                        .value("#/components/schemas/CreatePostRequest"))
+                .andExpect(jsonPath("$.components.schemas.CreatePostRequest.required")
+                        .value(containsInAnyOrder("content", "placeMode", "placeIds")))
+                .andExpect(jsonPath("$.components.schemas.UpdatePostRequest.properties.content.type").value("string"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].patch.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].delete.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].delete.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].delete.requestBody").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].post.requestBody").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].delete.requestBody").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].patch.summary").value("게시물 본문 수정"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].delete.summary").value("게시물 논리 삭제"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].post.summary").value("게시물 좋아요 등록"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}/like'].delete.summary").value("게시물 좋아요 취소"));
+    }
+
+    @Test
+    void publishesAuthenticatedFeedReads() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].get.summary").value("홈 피드 목록 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts'].get.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].get.summary").value("게시물 상세 조회"))
+                .andExpect(jsonPath("$.paths['/api/v1/posts/{postId}'].get.security").doesNotHaveJsonPath());
+    }
 
     @Test
     void publishesChatOperationsWithInheritedBearerSecurityAndNoReadRequestBody() throws Exception {
@@ -61,6 +126,18 @@ class OpenApiSecurityTest {
     }
 
     @Test
+    void publishesProfileWritesWithSingleImagePartAndInheritedBearerSecurity() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/nickname'].patch.summary").value("본인 닉네임 수정"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/profile-image'].patch.requestBody.content"
+                        + "['multipart/form-data'].schema.properties.image.format").value("binary"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/profile-image'].delete.summary").value("본인 프로필 사진 삭제"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/withdraw'].post.summary").value("회원 탈퇴"))
+                .andExpect(jsonPath("$.paths['/api/v1/users/me/withdraw'].post.security").doesNotHaveJsonPath());
+    }
+
+    @Test
     void publishesPlanOperations() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -69,6 +146,24 @@ class OpenApiSecurityTest {
                         .value("공동 일정 장소 추가"))
                 .andExpect(jsonPath("$.components.schemas.AddPlanPlaceRequest.properties.expectedVersion.type")
                         .value("integer"));
+    }
+
+    @Test
+    void publishesPublicNoticeReadsAndProtectedWrites() throws Exception {
+        String list = "$.paths['/api/v1/notices']";
+        String detail = "$.paths['/api/v1/notices/{noticeId}']";
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(list + ".get.security").isArray())
+                .andExpect(jsonPath(list + ".get.security").isEmpty())
+                .andExpect(jsonPath(detail + ".get.security").isArray())
+                .andExpect(jsonPath(detail + ".get.security").isEmpty())
+                .andExpect(jsonPath(list + ".post.responses['201']").exists())
+                .andExpect(jsonPath(list + ".post.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath(detail + ".patch.responses['200']").exists())
+                .andExpect(jsonPath(detail + ".patch.security").doesNotHaveJsonPath())
+                .andExpect(jsonPath(detail + ".delete.responses['200']").exists())
+                .andExpect(jsonPath(detail + ".delete.security").doesNotHaveJsonPath());
     }
 
     @Test

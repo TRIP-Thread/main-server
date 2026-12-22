@@ -27,5 +27,7 @@ public interface AuthService {
 
     void logout(long userId, String refreshToken);
 
+    void revokeAllRefreshTokens(long userId);
+
     void resetPassword(PasswordResetRequest request);
 }

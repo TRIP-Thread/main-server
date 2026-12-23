@@ -1,5 +1,7 @@
 package com.tripthread.domain.place.service;
 
+import com.tripthread.domain.feed.dto.response.CourseSummary;
+import com.tripthread.domain.feed.service.PostCourseService;
 import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
 import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
@@ -38,6 +40,7 @@ public class PlaceServiceImpl implements PlaceService {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final PlaceMapper placeMapper;
+    private final PostCourseService courses;
 
     @Override
     public Map<Long, PlaceSummary> getPlaceSummaries(List<Long> placeIds) {
@@ -91,8 +94,10 @@ public class PlaceServiceImpl implements PlaceService {
         List<Long> postIds = posts.stream().map(PostRow::postId).toList();
         Map<Long, List<ImageRow>> images = placeMapper.selectImages(postIds).stream()
                 .collect(Collectors.groupingBy(ImageRow::postId));
+        Map<Long, CourseSummary> summaries = courses.getSummaries(postIds);
         List<PlacePostResponse> items = posts.stream()
-                .map(post -> toPost(userId, post, images.getOrDefault(post.postId(), List.of())))
+                .map(post -> toPost(userId, post, images.getOrDefault(post.postId(), List.of()),
+                        summaries.get(post.postId())))
                 .toList();
         return PageResponse.of(items, page, size, total);
     }
@@ -135,7 +140,8 @@ public class PlaceServiceImpl implements PlaceService {
         }
     }
 
-    private static PlacePostResponse toPost(long userId, PostRow post, List<ImageRow> rows) {
+    private static PlacePostResponse toPost(long userId, PostRow post, List<ImageRow> rows,
+            CourseSummary courseSummary) {
         PostAuthor author = post.aiGenerated() ? null
                 : new PostAuthor(post.authorId(), post.nickname(), post.profileImageUrl());
         List<PostImage> images = rows.stream()
@@ -143,7 +149,7 @@ public class PlaceServiceImpl implements PlaceService {
                         new ImagePlace(row.placeId(), row.name(), row.category())))
                 .toList();
         return new PlacePostResponse(
-                post.postId(), post.aiGenerated(), author, post.content(), post.placeMode(), images,
+                post.postId(), post.aiGenerated(), author, post.content(), post.placeMode(), images, courseSummary,
                 post.likeCount(), post.liked(), author != null && author.userId() == userId,
                 post.createdAt().atZone(KST).toOffsetDateTime(), post.updatedAt().atZone(KST).toOffsetDateTime()
         );

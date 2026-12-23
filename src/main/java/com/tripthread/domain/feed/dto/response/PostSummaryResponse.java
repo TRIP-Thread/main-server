@@ -13,6 +13,7 @@ public record PostSummaryResponse(
         String content,
         PostPlaceMode placeMode,
         List<SummaryImage> images,
+        CourseSummary courseSummary,
         long likeCount,
         boolean liked,
         boolean mine,

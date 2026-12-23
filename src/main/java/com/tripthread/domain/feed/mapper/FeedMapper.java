@@ -19,6 +19,12 @@ public interface FeedMapper {
                     String name, PlaceCategory category, String address, String thumbnailUrl) {
     }
 
+    record CourseCount(long postId, long dayCount, long placeCount) {
+    }
+
+    record CourseRow(int dayNumber, int visitOrder, long placeId, String name, PlaceCategory category) {
+    }
+
     record ShareRow(long postId, boolean deleted, String authorNickname, String content,
                     String imageUrl, Long placeId) {
     }
@@ -30,6 +36,10 @@ public interface FeedMapper {
     PostRow selectPost(@Param("userId") long userId, @Param("postId") long postId);
 
     List<ImageRow> selectImages(@Param("postIds") List<Long> postIds);
+
+    List<CourseCount> selectCourseCounts(@Param("postIds") List<Long> postIds);
+
+    List<CourseRow> selectCoursePlaces(long postId);
 
     List<ShareRow> selectShareRows(@Param("postIds") List<Long> postIds);
 }

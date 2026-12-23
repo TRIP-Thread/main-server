@@ -8,11 +8,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.feed.dto.response.CourseSummary;
 import com.tripthread.domain.feed.enums.PostPlaceMode;
 import com.tripthread.domain.feed.mapper.FeedMapper;
 import com.tripthread.domain.feed.mapper.FeedMapper.ImageRow;
 import com.tripthread.domain.feed.mapper.FeedMapper.PostRow;
 import com.tripthread.domain.feed.service.FeedServiceImpl;
+import com.tripthread.domain.feed.service.PostCourseService;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import com.tripthread.domain.place.service.PlaceService;
 import com.tripthread.domain.user.enums.UserRole;
@@ -25,6 +27,7 @@ import com.tripthread.global.security.JwtProperties;
 import com.tripthread.global.security.JwtTokenProvider;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -55,6 +58,7 @@ class FeedControllerTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtTokenProvider jwt;
     @MockitoBean private FeedMapper mapper;
+    @MockitoBean private PostCourseService courses;
     @MockitoBean private PlaceService places;
 
     @ParameterizedTest
@@ -73,12 +77,16 @@ class FeedControllerTest {
                 55, false, 7L, "나", "me.jpg", "여행", PostPlaceMode.SINGLE, 2, true, CREATED, CREATED.plusHours(1))));
         when(mapper.selectImages(List.of(55L))).thenReturn(List.of(IMAGE));
 
+        when(courses.getSummaries(List.of(55L))).thenReturn(Map.of(55L, new CourseSummary(2, 7)));
         request("").andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.page").value(0))
                 .andExpect(jsonPath("$.data.size").value(20))
                 .andExpect(jsonPath("$.data.totalElements").value(1))
-                .andExpect(jsonPath("$.data.items[0]").value(aMapWithSize(11)))
+                .andExpect(jsonPath("$.data.items[0]").value(aMapWithSize(12)))
+                .andExpect(jsonPath("$.data.items[0].courseSummary.dayCount").value(2))
+                .andExpect(jsonPath("$.data.items[0].courseSummary.placeCount").value(7))
+                .andExpect(jsonPath("$.data.items[0].course").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data.items[0].postId").value(55))
                 .andExpect(jsonPath("$.data.items[0].author.userId").value(7))
                 .andExpect(jsonPath("$.data.items[0].author.profileImageUrl").value("me.jpg"))
@@ -104,6 +112,25 @@ class FeedControllerTest {
     }
 
     @Test
+    void courseDetailExposesOnlySelectedDaysAndOrderedPlaces() throws Exception {
+        when(mapper.selectPost(7, 55)).thenReturn(new PostRow(
+                55, false, 8L, "작성자", null, "여행", PostPlaceMode.SINGLE, 0, false, CREATED, CREATED));
+        when(mapper.selectCoursePlaces(55)).thenReturn(List.of(
+                new FeedMapper.CourseRow(2, 1, 18L, "공원", PlaceCategory.ATTRACTION),
+                new FeedMapper.CourseRow(2, 2, 11L, "카페", PlaceCategory.CAFE)));
+        request("/55").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.courseSummary").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.course").value(aMapWithSize(1)))
+                .andExpect(jsonPath("$.data.course.days[0]").value(aMapWithSize(2)))
+                .andExpect(jsonPath("$.data.course.days[0].dayNumber").value(2))
+                .andExpect(jsonPath("$.data.course.days[0].places[1]").value(aMapWithSize(4)))
+                .andExpect(jsonPath("$.data.course.days[0].places[1].placeId").value(11))
+                .andExpect(jsonPath("$.data.course.days[0].places[1].name").value("카페"))
+                .andExpect(jsonPath("$.data.course.days[0].places[1].category").value("CAFE"))
+                .andExpect(jsonPath("$.data.course.days[0].places[1].visitOrder").value(2));
+    }
+
+    @Test
     void aiDetailIncludesPlaceExtrasAndExplicitNullAuthor() throws Exception {
         when(mapper.selectPost(7, 55)).thenReturn(new PostRow(
                 55, true, null, null, null, "추천", PostPlaceMode.SINGLE, 1, true, CREATED, CREATED));
@@ -111,6 +138,7 @@ class FeedControllerTest {
 
         request("/55").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.aiGenerated").value(true))
+                .andExpect(jsonPath("$.data.course").value(nullValue()))
                 .andExpect(jsonPath("$.data.author").value(nullValue()))
                 .andExpect(jsonPath("$.data.mine").value(false))
                 .andExpect(jsonPath("$.data.liked").value(true))

@@ -53,6 +53,7 @@ public enum ErrorCode {
     FEED_FORBIDDEN(HttpStatus.FORBIDDEN, "본인이 작성한 게시물만 수정·삭제할 수 있습니다."),
     FEED_IMAGE_COUNT_INVALID(HttpStatus.BAD_REQUEST, "게시물 이미지는 최소 1장, 최대 5장까지 등록할 수 있습니다."),
     FEED_PLACE_MAPPING_REQUIRED(HttpStatus.BAD_REQUEST, "모든 이미지에 유효한 장소를 연결해야 합니다."),
+    FEED_COURSE_INVALID(HttpStatus.BAD_REQUEST, "첨부할 여행 코스의 날짜와 장소 순서를 확인해 주세요."),
 
     // TRIP & INVITATION
     TRIP_NOT_FOUND(HttpStatus.NOT_FOUND, "여행방을 찾을 수 없습니다."),

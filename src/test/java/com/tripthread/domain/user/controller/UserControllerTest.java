@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.feed.service.PostCourseService;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import com.tripthread.domain.user.dto.response.UserPostSummaryResponse.PlaceMode;
 import com.tripthread.domain.user.dto.response.UserProfileResponse;
@@ -69,6 +70,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UserQueryMapper queries;
+
+    @MockitoBean
+    private PostCourseService courses;
 
     @ParameterizedTest
     @ValueSource(strings = {"/me", "/search", "/8", "/8/posts"})

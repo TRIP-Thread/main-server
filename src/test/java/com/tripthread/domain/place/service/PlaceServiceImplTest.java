@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.feed.service.PostCourseService;
 import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
 import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
@@ -35,6 +36,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class PlaceServiceImplTest {
 
     @Mock private PlaceMapper mapper;
+    @Mock private PostCourseService courses;
     @InjectMocks private PlaceServiceImpl service;
 
     @Test

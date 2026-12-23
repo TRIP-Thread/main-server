@@ -1,5 +1,6 @@
 package com.tripthread.domain.user.dto.response;
 
+import com.tripthread.domain.feed.dto.response.CourseSummary;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -11,6 +12,7 @@ public record UserPostSummaryResponse(
         String content,
         PlaceMode placeMode,
         List<PostImage> images,
+        CourseSummary courseSummary,
         long likeCount,
         boolean liked,
         boolean mine,

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tripthread.domain.feed.service.PostCourseService;
 import com.tripthread.domain.place.dto.response.PlaceListItem;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import com.tripthread.domain.place.mapper.PlaceMapper;
@@ -63,6 +64,7 @@ class PlaceControllerTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtTokenProvider jwtTokenProvider;
     @MockitoBean private PlaceMapper mapper;
+    @MockitoBean private PostCourseService courses;
 
     @ParameterizedTest
     @ValueSource(strings = {"", "/12", "/12/posts"})

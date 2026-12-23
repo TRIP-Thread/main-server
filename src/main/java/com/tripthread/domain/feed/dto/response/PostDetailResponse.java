@@ -13,6 +13,7 @@ public record PostDetailResponse(
         String content,
         PostPlaceMode placeMode,
         List<DetailImage> images,
+        PostCourseResponse course,
         long likeCount,
         boolean liked,
         boolean mine,

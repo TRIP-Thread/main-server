@@ -11,6 +11,8 @@ public interface PlanScheduleMapper {
 
     List<PlanPlace> selectPlaces(Long tripId);
 
+    List<PlanPlacement> selectDayPlacements(Long tripId);
+
     boolean existsPlace(Long placeId);
 
     void moveAllDayPlacesToCandidates(Long tripId);

@@ -18,6 +18,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tripthread.domain.feed.dto.request.CreatePostRequest;
+import com.tripthread.domain.feed.dto.request.PostCourseRequest;
+import com.tripthread.domain.feed.dto.request.PostCourseRequest.CourseDayRequest;
 import com.tripthread.domain.feed.dto.response.PostLikeResponse;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper.LockedPost;
@@ -25,6 +27,9 @@ import com.tripthread.domain.feed.mapper.FeedCommandMapper.NewImage;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper.NewPost;
 import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.service.PlaceService;
+import com.tripthread.domain.plan.dto.DayPlaces;
+import com.tripthread.domain.plan.service.PlanService;
+import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.domain.user.dto.UserAuthAccount;
 import com.tripthread.domain.user.service.UserService;
 import com.tripthread.domain.user.service.UserSummaryService;
@@ -62,6 +67,8 @@ class FeedCommandServiceImplTest {
     @Mock private FeedCommandMapper mapper;
     @Mock private FeedService feed;
     @Mock private PlaceService places;
+    @Mock private PlanService plans;
+    @Mock private TripService trips;
     @Mock private UserSummaryService summaries;
     @Mock private UserService users;
     @Mock private FileStorageService storage;
@@ -317,6 +324,39 @@ class FeedCommandServiceImplTest {
         when(mapper.selectPostForUpdate(55)).thenReturn(new LockedPost(7L, false));
         assertError(() -> service.deletePost(7, 55), ErrorCode.COMMON_INTERNAL_ERROR);
         verify(mapper).softDeletePost(55);
+    }
+
+    @Test
+    void rejectsRepeatedDaysAndPlacesBeforeStoringFiles() {
+        var firstDay = new CourseDayRequest(1, List.of(12L));
+        for (var days : List.of(
+                List.of(firstDay, new CourseDayRequest(1, List.of(13L))),
+                List.of(firstDay, new CourseDayRequest(2, List.of(12L))),
+                List.of(new CourseDayRequest(2, List.of(13L)), firstDay),
+                List.of(new CourseDayRequest(1, List.<Long>of())))) {
+            var course = new PostCourseRequest(5L, 0L, days);
+            var request = new CreatePostRequest("글", SINGLE, List.of(12L), course);
+            assertError(() -> service.createPost(7, request, List.of(first)), ErrorCode.FEED_COURSE_INVALID);
+        }
+        verifyNoInteractions(storage, mapper, plans, trips);
+    }
+
+    @Test
+    void rejectsReorderedPlacesAfterLockingTripThenUserAndCleansUploads() {
+        prepareUpload();
+        when(trips.lockActiveTrip(5L)).thenReturn(true);
+        when(users.lockAuthAccountById(7)).thenReturn(Optional.of(mock(UserAuthAccount.class)));
+        when(plans.getPlanForPostCourse(5L, 7L, 2L)).thenReturn(List.of(new DayPlaces(2, List.of(12L, 13L))));
+        var course = new PostCourseRequest(5L, 2L, List.of(new CourseDayRequest(2, List.of(13L, 12L))));
+        var request = new CreatePostRequest("글", SINGLE, List.of(12L), course);
+
+        assertError(() -> service.createPost(7, request, List.of(first, second)), ErrorCode.FEED_COURSE_INVALID);
+        var order = inOrder(trips, users, plans);
+        order.verify(trips).lockActiveTrip(5L);
+        order.verify(users).lockAuthAccountById(7L);
+        order.verify(plans).getPlanForPostCourse(5L, 7L, 2L);
+        verifyNoInteractions(mapper);
+        verifyCleanup();
     }
 
     private void prepareUpload() {

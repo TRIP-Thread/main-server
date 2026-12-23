@@ -21,11 +21,15 @@ import com.tripthread.domain.feed.dto.response.PostDetailResponse;
 import com.tripthread.domain.feed.enums.PostPlaceMode;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper.LockedPost;
+import com.tripthread.domain.feed.mapper.FeedCommandMapper.NewCoursePlace;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper.NewPost;
 import com.tripthread.domain.feed.service.FeedCommandServiceImpl;
 import com.tripthread.domain.feed.service.FeedService;
 import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.service.PlaceService;
+import com.tripthread.domain.plan.dto.DayPlaces;
+import com.tripthread.domain.plan.service.PlanService;
+import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.domain.user.dto.UserAuthAccount;
 import com.tripthread.domain.user.dto.response.UserSummary;
 import com.tripthread.domain.user.enums.UserRole;
@@ -80,6 +84,8 @@ class FeedCommandControllerTest {
     @MockitoBean private FeedCommandMapper mapper;
     @MockitoBean private FeedService feed;
     @MockitoBean private PlaceService places;
+    @MockitoBean private PlanService plans;
+    @MockitoBean private TripService trips;
     @MockitoBean private UserService users;
     @MockitoBean private UserSummaryService summaries;
     @MockitoBean private FileStorageService storage;
@@ -163,8 +169,43 @@ class FeedCommandControllerTest {
         verifyNoInteractions(mapper);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "false", "[]", "{}", "{\"tripId\":8,\"expectedVersion\":0,\"days\":[]}",
+            "{\"tripId\":\"8\",\"expectedVersion\":0,\"days\":[{\"dayNumber\":1,\"placeIds\":[12]}]}",
+            "{\"tripId\":8,\"expectedVersion\":-1,\"days\":[{\"dayNumber\":1,\"placeIds\":[12]}]}",
+            "{\"tripId\":8,\"days\":[{\"dayNumber\":1,\"placeIds\":[12]}]}",
+            "{\"tripId\":8,\"expectedVersion\":0,\"days\":[null]}",
+            "{\"tripId\":8,\"expectedVersion\":0,\"days\":[{\"dayNumber\":1.5,\"placeIds\":[12]}]}",
+            "{\"tripId\":8,\"expectedVersion\":0,\"days\":[{\"dayNumber\":1,\"placeIds\":[12,12]}]}",
+            "{\"tripId\":8,\"expectedVersion\":0,\"days\":[{\"dayNumber\":1,\"placeIds\":[\"12\"]}]}"
+    })
+    void malformedCourseNeverFallsBackToAnOrdinaryPost(String course) throws Exception {
+        String json = REQUEST.replace("}", ",\"course\":" + course + "}");
+        mvc.perform(upload(json, 1).header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("FEED_COURSE_INVALID"));
+        verifyNoInteractions(mapper, trips, plans, storage);
+    }
+
     @Test
-    void createUsesAuthenticatedAuthorAndReturnsDetailWith201() throws Exception {
+    void selectedCourseKeepsOriginalDayAndCompactsVisitOrder() throws Exception {
+        prepareCreate();
+        when(trips.lockActiveTrip(8L)).thenReturn(true);
+        when(plans.getPlanForPostCourse(8L, 7L, 0L))
+                .thenReturn(List.of(new DayPlaces(2, List.of(12L, 99L, 13L))));
+        var selected = List.of(new NewCoursePlace(2, 1, 12L), new NewCoursePlace(2, 2, 13L));
+        when(mapper.insertCoursePlaces(55L, selected)).thenReturn(2);
+        String json = """
+                {"content":"본문","placeMode":"SINGLE","placeIds":[12],
+                 "course":{"tripId":8,"expectedVersion":0,"days":[{"dayNumber":2,"placeIds":[12,13]}]}}
+                """;
+        mvc.perform(upload(json, 1).header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isCreated());
+        verify(mapper).insertCoursePlaces(55L, selected);
+    }
+
+    private void prepareCreate() {
         when(places.getPlaceSummaries(List.of(12L))).thenReturn(Map.of(12L, mock(PlaceSummary.class)));
         when(users.lockAuthAccountById(7)).thenReturn(Optional.of(mock(UserAuthAccount.class)));
         when(storage.storeImage(any(), eq("posts"))).thenReturn("a.jpg");
@@ -174,11 +215,18 @@ class FeedCommandControllerTest {
         });
         when(mapper.insertImages(eq(55L), anyList())).thenReturn(1);
         when(feed.getPost(7, 55)).thenReturn(detail("본문"));
+    }
 
-        mvc.perform(upload(REQUEST, 1).header(HttpHeaders.AUTHORIZATION, bearer()))
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void createUsesAuthenticatedAuthorAndReturnsDetailWith201(boolean explicitNull) throws Exception {
+        prepareCreate();
+        String request = explicitNull ? REQUEST.replace("}", ",\"course\":null}") : REQUEST;
+        mvc.perform(upload(request, 1).header(HttpHeaders.AUTHORIZATION, bearer()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.postId").value(55))
                 .andExpect(jsonPath("$.data.author.userId").value(7))
+                .andExpect(jsonPath("$.data.course").value(nullValue()))
                 .andExpect(jsonPath("$.data.mine").value(true));
     }
 
@@ -191,7 +239,7 @@ class FeedCommandControllerTest {
         when(mapper.softDeletePost(55)).thenReturn(1);
         mvc.perform(patch(PATH + "/55").header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"content\":\"" + content + "\",\"placeIds\":[13],\"authorId\":8}"))
+                        .content("{\"content\":\"" + content + "\",\"placeIds\":[13],\"authorId\":8,\"course\":{}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content").value(content));
         verify(mapper).updateContent(55, content);
@@ -243,6 +291,6 @@ class FeedCommandControllerTest {
 
     private PostDetailResponse detail(String content) {
         return new PostDetailResponse(55, false, new UserSummary(7L, "나", null), content,
-                PostPlaceMode.SINGLE, List.of(), 0, false, true, null, null);
+                PostPlaceMode.SINGLE, List.of(), null, 0, false, true, null, null);
     }
 }

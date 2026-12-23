@@ -5,6 +5,7 @@ import com.tripthread.domain.ai.dto.AiItinerarySnapshot.Placement;
 import com.tripthread.domain.ai.service.AiItineraryService;
 import com.tripthread.domain.place.service.PlaceService;
 import com.tripthread.domain.plan.domain.PlanPlacement;
+import com.tripthread.domain.plan.dto.DayPlaces;
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.ApplyAiItineraryRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -44,6 +47,25 @@ public class PlanServiceImpl implements PlanService {
     private final PlanScheduleMapper planScheduleMapper;
     private final AiItineraryService aiItineraryService;
     private final PlaceService placeService;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<DayPlaces> getPlanForPostCourse(Long tripId, Long userId, Long expectedVersion) {
+        Trip trip = tripService.requireActiveMemberForUpdate(tripId, userId);
+        if (!Objects.equals(trip.getPlanningVersion(), expectedVersion)) {
+            throw new BusinessException(ErrorCode.PLAN_VERSION_CONFLICT,
+                    Map.of("currentVersion", trip.getPlanningVersion()));
+        }
+        Map<Integer, List<Long>> days = new LinkedHashMap<>();
+        for (PlanPlacement place : planScheduleMapper.selectDayPlacements(tripId)) {
+            if (place.dayNumber() > 0 && place.dayNumber() <= trip.getTotalDays()) {
+                days.computeIfAbsent(place.dayNumber(), ignored -> new ArrayList<>()).add(place.placeId());
+            }
+        }
+        return days.entrySet().stream()
+                .map(day -> new DayPlaces(day.getKey(), List.copyOf(day.getValue())))
+                .toList();
+    }
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

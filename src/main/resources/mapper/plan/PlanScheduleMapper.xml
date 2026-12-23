@@ -66,6 +66,13 @@
         </constructor>
     </resultMap>
 
+    <select id="selectDayPlacements" resultMap="placement">
+        SELECT place_id, day_number, visit_order
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND day_number IS NOT NULL
+        ORDER BY day_number, visit_order, id
+    </select>
+
     <select id="selectPlacement" resultMap="placement">
         SELECT place_id, day_number, visit_order
         FROM trip_plan_places

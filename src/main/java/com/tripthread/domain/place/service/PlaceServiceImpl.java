@@ -2,6 +2,7 @@ package com.tripthread.domain.place.service;
 
 import com.tripthread.domain.feed.dto.response.CourseSummary;
 import com.tripthread.domain.feed.service.PostCourseService;
+import com.tripthread.domain.place.dto.PlaceItineraryContext;
 import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.BookmarkedPlaceItem;
 import com.tripthread.domain.place.dto.response.PlaceBookmarkResponse;
@@ -49,6 +50,15 @@ public class PlaceServiceImpl implements PlaceService {
         }
         return placeMapper.selectPlaceSummaries(placeIds.stream().distinct().toList()).stream()
                 .collect(Collectors.toUnmodifiableMap(PlaceSummary::placeId, Function.identity()));
+    }
+
+    @Override
+    public Map<Long, PlaceItineraryContext> getPlaceItineraryContexts(List<Long> placeIds) {
+        if (placeIds == null || placeIds.isEmpty()) {
+            return Map.of();
+        }
+        return placeMapper.selectPlaceItineraryContexts(placeIds.stream().distinct().toList()).stream()
+                .collect(Collectors.toUnmodifiableMap(PlaceItineraryContext::placeId, Function.identity()));
     }
 
     @Override

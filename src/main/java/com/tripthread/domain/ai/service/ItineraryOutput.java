@@ -9,6 +9,7 @@ import com.tripthread.global.error.ErrorCode;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -34,8 +35,20 @@ final class ItineraryOutput {
 
     private ItineraryOutput() {}
 
+    private record Interpretation(List<ItineraryConstraints.Rule> rules) {}
+
+    static List<ItineraryConstraints.Rule> parseRules(String text, PlanResponse plan) {
+        Interpretation result = JSON.readValue(text, Interpretation.class);
+        require(result != null);
+        ItineraryConstraints.validate(result.rules(), plan);
+        return List.copyOf(result.rules());
+    }
+
     static GeneratedItinerary parse(String text, PlanResponse plan) {
-        GeneratedItinerary result = JSON.readValue(text, GeneratedItinerary.class);
+        return validate(JSON.readValue(text, GeneratedItinerary.class), plan);
+    }
+
+    static GeneratedItinerary validate(GeneratedItinerary result, PlanResponse plan) {
         require(result != null && validText(result.title(), 100));
         require(result.summaryReason() != null && !result.summaryReason().isBlank()
                 && result.summaryReason().getBytes(StandardCharsets.UTF_8).length <= 65535);

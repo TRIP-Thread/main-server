@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.trip.mapper.TripChatMapper">
+    <resultMap id="membership" type="com.tripthread.domain.trip.dto.response.TripChatMembership">
+        <constructor>
+            <idArg column="user_id" javaType="java.lang.Long"/>
+            <arg column="joined_at" javaType="java.time.LocalDateTime"/>
+            <arg column="joined_after_message_id" javaType="java.lang.Long"/>
+            <arg column="last_read_message_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectMembership" resultMap="membership">
+        SELECT m.user_id, m.joined_at, m.joined_after_message_id, m.last_read_message_id
+        FROM trip_members m
+        JOIN trips t ON t.id = m.trip_id AND t.deleted_at IS NULL
+        JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+        WHERE m.trip_id = #{tripId} AND m.user_id = #{userId} AND m.left_at IS NULL
+    </select>
+
+    <update id="advanceRead">
+        UPDATE trip_members
+        SET last_read_message_id = CASE
+            WHEN #{messageId,jdbcType=BIGINT} IS NULL THEN last_read_message_id
+            WHEN last_read_message_id IS NULL THEN #{messageId,jdbcType=BIGINT}
+            ELSE GREATEST(last_read_message_id, #{messageId,jdbcType=BIGINT})
+        END
+        WHERE trip_id = #{tripId} AND user_id = #{member.userId} AND left_at IS NULL
+          AND joined_at = #{member.joinedAt}
+          AND joined_after_message_id &lt;=> #{member.joinedAfterMessageId,jdbcType=BIGINT}
+    </update>
+</mapper>

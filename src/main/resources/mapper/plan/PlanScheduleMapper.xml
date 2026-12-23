@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.plan.mapper.PlanScheduleMapper">
+
+    <resultMap id="planPlace" type="com.tripthread.domain.plan.dto.response.PlanPlace">
+        <constructor>
+            <idArg column="place_id" javaType="java.lang.Long"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="category" javaType="java.lang.String"/>
+            <arg column="thumbnail_url" javaType="java.lang.String"/>
+            <arg column="latitude" javaType="java.math.BigDecimal"/>
+            <arg column="longitude" javaType="java.math.BigDecimal"/>
+            <arg column="day_number" javaType="java.lang.Integer"/>
+            <arg column="visit_order" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectPlaces" resultMap="planPlace">
+        SELECT placement.place_id, place.name, place.category, place.thumbnail_url,
+               place.latitude, place.longitude, placement.day_number, placement.visit_order
+        FROM trip_plan_places placement
+        JOIN places place ON place.id = placement.place_id
+        WHERE placement.trip_id = #{tripId}
+        ORDER BY placement.day_number, placement.visit_order, placement.id
+    </select>
+
+    <update id="moveAllDayPlacesToCandidates">
+        UPDATE trip_plan_places
+        SET day_number = NULL, visit_order = NULL
+        WHERE trip_id = #{tripId} AND day_number IS NOT NULL
+    </update>
+
+    <insert id="upsertPlacements">
+        INSERT INTO trip_plan_places (trip_id, place_id, day_number, visit_order, added_by_user_id)
+        VALUES
+        <foreach collection="placements" item="place" separator=",">
+            (#{tripId}, #{place.placeId}, #{place.dayNumber,jdbcType=INTEGER},
+             #{place.visitOrder,jdbcType=INTEGER}, #{userId})
+        </foreach>
+        AS requested
+        ON DUPLICATE KEY UPDATE
+            day_number = requested.day_number, visit_order = requested.visit_order
+    </insert>
+
+    <select id="existsPlace" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM places WHERE id = #{placeId})
+    </select>
+
+    <select id="nextVisitOrder" resultType="int">
+        SELECT COALESCE(MAX(visit_order), 0) + 1
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId}
+          AND day_number = #{dayNumber}
+    </select>
+
+    <insert id="insertPlace">
+        INSERT INTO trip_plan_places (trip_id, place_id, day_number, visit_order, added_by_user_id)
+        VALUES (#{tripId}, #{placeId}, #{dayNumber,jdbcType=INTEGER}, #{visitOrder,jdbcType=INTEGER}, #{userId})
+    </insert>
+
+    <resultMap id="placement" type="com.tripthread.domain.plan.domain.PlanPlacement">
+        <constructor>
+            <idArg column="place_id" javaType="java.lang.Long"/>
+            <arg column="day_number" javaType="java.lang.Integer"/>
+            <arg column="visit_order" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectPlacement" resultMap="placement">
+        SELECT place_id, day_number, visit_order
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND place_id = #{placeId}
+    </select>
+
+    <update id="updatePlacement">
+        UPDATE trip_plan_places
+        SET day_number = #{dayNumber,jdbcType=INTEGER}, visit_order = #{visitOrder,jdbcType=INTEGER}
+        WHERE trip_id = #{tripId} AND place_id = #{placeId}
+    </update>
+
+    <update id="compactVisitOrders">
+        UPDATE trip_plan_places
+        SET visit_order = visit_order - 1
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber} AND visit_order &gt; #{removedOrder}
+    </update>
+
+    <delete id="deletePlacement">
+        DELETE FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND place_id = #{placeId}
+    </delete>
+
+    <select id="selectDayPlaceIds" resultType="java.lang.Long">
+        SELECT place_id
+        FROM trip_plan_places
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber}
+        ORDER BY visit_order, id
+    </select>
+
+    <update id="updateVisitOrders">
+        UPDATE trip_plan_places
+        SET visit_order = CASE place_id
+            <foreach collection="placeIds" item="placeId" index="index">
+                WHEN #{placeId} THEN (#{index} + 1)
+            </foreach>
+            ELSE visit_order
+        END
+        WHERE trip_id = #{tripId} AND day_number = #{dayNumber}
+    </update>
+</mapper>

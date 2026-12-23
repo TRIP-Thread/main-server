@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.user.mapper.UserMapper">
+
+    <select id="existsByEmailIncludingWithdrawn" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE email = #{email})
+    </select>
+
+    <select id="existsByNicknameIncludingWithdrawn" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE nickname = #{nickname})
+    </select>
+
+    <select id="existsOtherByNicknameIncludingWithdrawn" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE nickname = #{nickname} AND id &lt;&gt; #{userId})
+    </select>
+
+    <select id="findEmailAccountIncludingWithdrawn" resultType="com.tripthread.domain.user.dto.UserEmailAccount">
+        SELECT email, deleted_at IS NOT NULL AS withdrawn
+        FROM users
+        WHERE email = #{email}
+    </select>
+
+    <sql id="authAccountColumns">
+        id, email, password_hash, nickname, profile_image_url, role, deleted_at IS NOT NULL AS withdrawn
+    </sql>
+
+    <sql id="authAccountByEmail">
+        SELECT <include refid="authAccountColumns"/>
+        FROM users
+        WHERE email = #{email}
+    </sql>
+
+    <select id="findAuthAccountByEmail" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        <include refid="authAccountByEmail"/>
+    </select>
+
+    <select id="findAuthAccountByEmailForUpdate" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        <include refid="authAccountByEmail"/>
+        FOR UPDATE
+    </select>
+
+    <sql id="authAccountById">
+        SELECT <include refid="authAccountColumns"/>
+        FROM users
+        WHERE id = #{userId}
+    </sql>
+
+    <select id="findAuthAccountById" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        <include refid="authAccountById"/>
+    </select>
+
+    <select id="findAuthAccountByIdForUpdate" resultType="com.tripthread.domain.user.dto.UserAuthAccount">
+        <include refid="authAccountById"/>
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO users (email, password_hash, nickname)
+        VALUES (#{email}, #{passwordHash}, #{nickname})
+    </insert>
+
+    <insert id="insertAdmin">
+        INSERT INTO users (email, password_hash, nickname, role)
+        VALUES (#{email}, #{passwordHash}, #{nickname}, 'ADMIN')
+    </insert>
+
+    <update id="updatePassword">
+        UPDATE users
+        SET password_hash = #{passwordHash}
+        WHERE id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <update id="updateNickname">
+        UPDATE users
+        SET nickname = #{nickname}
+        WHERE id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <update id="updateProfileImage">
+        UPDATE users
+        SET profile_image_url = #{profileImageUrl}
+        WHERE id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <update id="softDelete">
+        UPDATE users
+        SET deleted_at = CURRENT_TIMESTAMP
+        WHERE id = #{userId} AND deleted_at IS NULL
+    </update>
+
+</mapper>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.place.mapper.PlaceSeedMapper">
+
+    <insert id="insertOrUpdatePlaces">
+        INSERT INTO places (
+            external_provider, external_id, name, region, category, address, latitude, longitude, thumbnail_url
+        ) VALUES
+        <foreach collection="places" item="p" separator=",">
+            ('TOUR_API', #{p.externalId}, #{p.name}, #{p.region}, #{p.category}, #{p.address},
+             #{p.latitude}, #{p.longitude}, #{p.thumbnailUrl})
+        </foreach>
+        AS incoming
+        ON DUPLICATE KEY UPDATE
+            name = incoming.name,
+            region = incoming.region,
+            category = incoming.category,
+            address = incoming.address,
+            latitude = incoming.latitude,
+            longitude = incoming.longitude,
+            thumbnail_url = incoming.thumbnail_url
+    </insert>
+
+    <sql id="target">
+        external_provider = 'TOUR_API' AND external_id IN
+        <foreach collection="ids" item="id" open="(" close=")" separator=",">
+            #{id}
+        </foreach>
+    </sql>
+
+    <select id="selectPlaceIdsByExternalIds" resultType="com.tripthread.domain.place.mapper.PlaceSeedMapper$PlaceId">
+        SELECT external_id, id
+        FROM places
+        WHERE <include refid="target"/>
+    </select>
+
+    <select id="selectDescribedExternalIds" resultType="string">
+        SELECT external_id
+        FROM places
+        WHERE <include refid="target"/>
+          AND description REGEXP '[^[:space:]]'
+    </select>
+
+    <update id="updateMissingDescription">
+        UPDATE places
+        SET description = #{description}
+        WHERE external_provider = 'TOUR_API'
+          AND external_id = #{externalId}
+          AND (description IS NULL OR description NOT REGEXP '[^[:space:]]')
+    </update>
+</mapper>

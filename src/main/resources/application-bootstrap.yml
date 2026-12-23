@@ -1,0 +1,32 @@
+server:
+  address: 127.0.0.1
+  port: 0
+
+# MyBatis의 파라미터 및 결과 로그에 비밀번호 해시가 노출되지 않도록 한다.
+logging:
+  level:
+    com.tripthread.domain.user.mapper: INFO
+
+spring:
+  ai:
+    openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      chat:
+        timeout: 30s
+        max-retries: 0
+  devtools:
+    restart:
+      enabled: false
+
+app:
+  bootstrap:
+    places:
+      region-code: "50"
+      city-code: "130"
+      region: 제주특별자치도 서귀포시
+      types: ["12", "39"]
+      page-size: 100
+      interval: 300ms
+      connect-timeout: 5s
+      request-timeout: 10s
+      retries: 2

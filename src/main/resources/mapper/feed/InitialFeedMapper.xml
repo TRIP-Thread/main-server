@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.feed.mapper.InitialFeedMapper">
+
+    <!-- 논리 삭제된 초기 피드도 생성 이력에 포함한다. -->
+    <select id="selectAiImages" resultType="com.tripthread.domain.feed.domain.InitialFeedPlan$Image">
+        SELECT i.post_id, i.place_id, i.image_url
+        FROM posts p JOIN post_images i ON i.post_id = p.id
+        WHERE p.is_ai_generated = TRUE AND p.author_id IS NULL
+        ORDER BY p.id, i.sort_order
+    </select>
+
+    <insert id="insertPost" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO posts (author_id, is_ai_generated, content, place_mode)
+        VALUES (NULL, TRUE, #{content}, #{mode})
+    </insert>
+
+    <insert id="insertImages">
+        INSERT INTO post_images (post_id, place_id, image_url, sort_order) VALUES
+        <foreach collection="places" item="p" index="index" separator=",">
+            (#{postId}, #{p.id}, #{p.thumbnailUrl}, #{index} + 1)
+        </foreach>
+    </insert>
+</mapper>

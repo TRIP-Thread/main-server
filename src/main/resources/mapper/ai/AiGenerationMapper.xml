@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.ai.mapper.AiGenerationMapper">
+
+    <!-- DATETIME에는 세션 시간대와 무관하게 한국 시각을 저장한다. -->
+    <sql id="kst">DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR)</sql>
+
+    <select id="nowInSeoul" resultType="java.time.LocalDateTime">
+        SELECT <include refid="kst"/>
+    </select>
+
+    <update id="expireRunning">
+        UPDATE ai_call_logs
+        SET status = 'TIMEOUT', finished_at = <include refid="kst"/>, error_message = 'AI_GENERATION_TIMEOUT'
+        WHERE trip_id = #{tripId} AND call_type = 'ITINERARY_GENERATE' AND status = 'RUNNING'
+          AND created_at &lt;= #{cutoff}
+    </update>
+
+    <select id="hasRunning" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM ai_call_logs
+            WHERE trip_id = #{tripId} AND call_type = 'ITINERARY_GENERATE' AND status = 'RUNNING'
+        )
+    </select>
+
+    <select id="countSince" resultType="int">
+        SELECT COUNT(*) FROM ai_call_logs
+        WHERE user_id = #{userId} AND call_type = 'ITINERARY_GENERATE' AND created_at >= #{since}
+    </select>
+
+    <insert id="insertCall" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO ai_call_logs (trip_id, user_id, call_type, status, model_name, created_at)
+        VALUES (#{tripId}, #{userId}, 'ITINERARY_GENERATE', 'RUNNING', #{model}, #{createdAt})
+    </insert>
+
+    <update id="succeed">
+        UPDATE ai_call_logs
+        SET status = 'SUCCEEDED', finished_at = <include refid="kst"/>, duration_ms = #{duration}
+        WHERE id = #{id} AND call_type = 'ITINERARY_GENERATE' AND status = 'RUNNING'
+          AND created_at > DATE_SUB(<include refid="kst"/>, INTERVAL #{ttl} SECOND)
+    </update>
+
+    <update id="fail">
+        UPDATE ai_call_logs
+        SET status = IF(#{timeout}, 'TIMEOUT', 'FAILED'), finished_at = <include refid="kst"/>,
+            duration_ms = #{duration}, error_message = #{reason}
+        WHERE id = #{id} AND call_type = 'ITINERARY_GENERATE' AND status = 'RUNNING'
+    </update>
+
+    <insert id="insertDraft" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO ai_itineraries
+            (trip_id, created_by_user_id, base_itinerary_id, status, title, total_days,
+             user_prompt, summary_reason, created_at)
+        VALUES (#{tripId}, #{userId}, #{baseItineraryId,jdbcType=BIGINT}, 'DRAFT', #{title}, #{totalDays},
+                #{userPrompt,jdbcType=VARCHAR}, #{summaryReason}, <include refid="kst"/>)
+    </insert>
+
+    <insert id="insertVisits">
+        INSERT INTO ai_itinerary_places (ai_itinerary_id, place_id, day_number, visit_order, reason)
+        VALUES
+        <foreach collection="visits" item="visit" separator=",">
+            (#{id}, #{visit.placeId}, #{visit.dayNumber}, #{visit.visitOrder}, #{visit.reason})
+        </foreach>
+    </insert>
+</mapper>

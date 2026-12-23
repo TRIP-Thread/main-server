@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.trip.mapper.TripMemberMapper">
+
+    <resultMap id="tripMemberRow" type="com.tripthread.domain.trip.mapper.TripMemberRow">
+        <constructor>
+            <idArg column="user_id" javaType="java.lang.Long"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="profile_image_url" javaType="java.lang.String"/>
+            <arg column="joined_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insert">
+        INSERT INTO trip_members (trip_id, user_id)
+        VALUES (#{tripId}, #{userId})
+    </insert>
+
+    <insert id="insertOrReactivate">
+        INSERT INTO trip_members (trip_id, user_id, joined_at, joined_after_message_id)
+        VALUES (
+            #{tripId}, #{userId}, #{joinedAt},
+            (SELECT MAX(id) FROM chat_messages WHERE trip_id = #{tripId})
+        ) AS new_member
+        ON DUPLICATE KEY UPDATE
+            joined_at = IF(trip_members.left_at IS NULL, trip_members.joined_at,
+                           GREATEST(new_member.joined_at, trip_members.joined_at + INTERVAL 1000 MICROSECOND)),
+            joined_after_message_id = IF(trip_members.left_at IS NULL,
+                                         trip_members.joined_after_message_id, new_member.joined_after_message_id),
+            last_read_message_id = IF(trip_members.left_at IS NULL, trip_members.last_read_message_id, NULL),
+            left_at = NULL
+    </insert>
+
+    <select id="existsActiveMember" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM trip_members
+            WHERE trip_id = #{tripId}
+              AND user_id = #{userId}
+              AND left_at IS NULL
+        )
+    </select>
+
+    <select id="selectActiveMembers" resultMap="tripMemberRow">
+        SELECT m.user_id, u.nickname, u.profile_image_url, m.joined_at
+        FROM trip_members m
+        JOIN users u ON u.id = m.user_id
+        WHERE m.trip_id = #{tripId}
+          AND m.left_at IS NULL
+          AND u.deleted_at IS NULL
+        ORDER BY m.joined_at, m.user_id
+    </select>
+
+    <select id="selectJoinedAt" resultType="java.time.LocalDateTime">
+        SELECT joined_at FROM trip_members WHERE trip_id = #{tripId} AND user_id = #{userId}
+    </select>
+
+    <update id="markLeft">
+        UPDATE trip_members
+        SET left_at = CURRENT_TIMESTAMP
+        WHERE trip_id = #{tripId}
+          AND user_id = #{userId}
+          AND left_at IS NULL
+    </update>
+
+    <select id="findAnyActiveMemberForUpdate" resultType="long">
+        SELECT user_id
+        FROM trip_members
+        WHERE trip_id = #{tripId}
+          AND left_at IS NULL
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="findSoleActiveMemberId" resultType="long">
+        SELECT CASE WHEN COUNT(*) = 1 THEN MIN(user_id) END
+        FROM trip_members
+        WHERE trip_id = #{tripId}
+          AND left_at IS NULL
+    </select>
+
+    <select id="findActiveTripIdsByUser" resultType="long">
+        SELECT m.trip_id
+        FROM trip_members m
+        JOIN trips t ON t.id = m.trip_id
+        WHERE m.user_id = #{userId}
+          AND m.left_at IS NULL
+          AND t.deleted_at IS NULL
+        ORDER BY m.trip_id
+    </select>
+</mapper>

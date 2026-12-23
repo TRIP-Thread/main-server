@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.feed.mapper.FeedCommandMapper">
+
+    <insert id="insertPost" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO posts (author_id, content, is_ai_generated, place_mode)
+        VALUES (#{authorId}, #{content}, FALSE, #{placeMode})
+    </insert>
+
+    <insert id="insertImages">
+        INSERT INTO post_images (post_id, place_id, image_url, sort_order) VALUES
+        <foreach collection="images" item="image" index="index" separator=",">
+            (#{postId}, #{image.placeId}, #{image.imageUrl}, #{index} + 1)
+        </foreach>
+    </insert>
+
+    <!-- 논리 삭제된 게시물도 파일을 보존한다. 미완료 INSERT와 경합하면 부재로 오인하지 않도록 즉시 실패한다. -->
+    <select id="selectStoredPostId" resultType="java.lang.Long">
+        SELECT id FROM posts WHERE id = #{postId} FOR SHARE NOWAIT
+    </select>
+
+    <!-- 탈퇴는 회원 → 게시물 순으로 잠근다. 여기서는 작성자 행을 추가로 잠그지 않는다. -->
+    <select id="selectPostForUpdate" resultType="com.tripthread.domain.feed.mapper.FeedCommandMapper$LockedPost">
+        SELECT p.author_id, p.is_ai_generated AS ai_generated
+        FROM posts p
+        LEFT JOIN users u ON u.id = p.author_id AND u.deleted_at IS NULL
+        WHERE p.id = #{postId} AND p.deleted_at IS NULL
+          AND (p.author_id IS NULL OR u.id IS NOT NULL)
+        FOR UPDATE OF p
+    </select>
+
+    <update id="updateContent">
+        UPDATE posts SET content = #{content}
+        WHERE id = #{postId} AND deleted_at IS NULL
+    </update>
+
+    <update id="softDeletePost">
+        UPDATE posts SET deleted_at = CURRENT_TIMESTAMP
+        WHERE id = #{postId} AND deleted_at IS NULL
+    </update>
+
+    <insert id="insertLike">
+        INSERT INTO post_likes (user_id, post_id) VALUES (#{userId}, #{postId})
+        ON DUPLICATE KEY UPDATE post_id = #{postId}
+    </insert>
+
+    <delete id="deleteLike">
+        DELETE FROM post_likes WHERE user_id = #{userId} AND post_id = #{postId}
+    </delete>
+
+    <select id="countLikes" resultType="long">
+        SELECT COUNT(*) FROM post_likes WHERE post_id = #{postId}
+    </select>
+</mapper>

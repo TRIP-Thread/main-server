@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.invitation.mapper.InvitationMapper">
+
+    <resultMap id="userSummary" type="com.tripthread.domain.user.dto.response.UserSummary">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="nickname" javaType="java.lang.String"/>
+            <arg column="profile_image_url" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="invitationListRow" type="com.tripthread.domain.invitation.mapper.InvitationListRow">
+        <constructor>
+            <idArg column="invitation_id" javaType="java.lang.Long"/>
+            <arg column="trip_id" javaType="java.lang.Long"/>
+            <arg column="trip_title" javaType="java.lang.String"/>
+            <arg column="start_date" javaType="java.time.LocalDate"/>
+            <arg column="end_date" javaType="java.time.LocalDate"/>
+            <arg resultMap="userSummary" columnPrefix="inviter_" javaType="com.tripthread.domain.user.dto.response.UserSummary"/>
+            <arg resultMap="userSummary" columnPrefix="invitee_" javaType="com.tripthread.domain.user.dto.response.UserSummary"/>
+            <arg column="status" javaType="com.tripthread.domain.invitation.enums.InvitationStatus"/>
+            <arg column="requested_at" javaType="java.time.LocalDateTime"/>
+            <arg column="responded_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="pendingInvitationRow" type="com.tripthread.domain.invitation.mapper.PendingInvitationRow">
+        <constructor>
+            <idArg column="invitation_id" javaType="java.lang.Long"/>
+            <arg resultMap="userSummary" columnPrefix="invitee_"
+                 javaType="com.tripthread.domain.user.dto.response.UserSummary"/>
+            <arg resultMap="userSummary" columnPrefix="inviter_"
+                 javaType="com.tripthread.domain.user.dto.response.UserSummary"/>
+            <arg column="status" javaType="com.tripthread.domain.invitation.enums.InvitationStatus"/>
+            <arg column="requested_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="participantColumns">
+        inviter.id AS inviter_id,
+        CASE WHEN inviter.deleted_at IS NOT NULL THEN '탈퇴한 사용자' ELSE inviter.nickname END AS inviter_nickname,
+        CASE WHEN inviter.deleted_at IS NULL THEN inviter.profile_image_url END AS inviter_profile_image_url,
+        invitee.id AS invitee_id,
+        invitee.nickname AS invitee_nickname,
+        invitee.profile_image_url AS invitee_profile_image_url
+    </sql>
+
+    <sql id="invitationJoins">
+        FROM trip_invitations i
+        JOIN trips t ON t.id = i.trip_id
+        JOIN users inviter ON inviter.id = i.inviter_user_id
+        JOIN users invitee ON invitee.id = i.invitee_user_id
+    </sql>
+
+    <sql id="visibleInvitations">
+        <include refid="invitationJoins"/>
+        WHERE t.deleted_at IS NULL
+        <choose>
+            <when test="scope.name() == 'RECEIVED'">
+                AND i.invitee_user_id = #{userId}
+                AND i.status = 'PENDING'
+                AND invitee.deleted_at IS NULL
+            </when>
+            <otherwise>
+                AND i.inviter_user_id = #{userId}
+                AND (i.status IN ('ACCEPTED', 'REJECTED') OR (i.status = 'PENDING' AND invitee.deleted_at IS NULL))
+            </otherwise>
+        </choose>
+    </sql>
+
+    <select id="countVisible" resultType="long">
+        SELECT COUNT(*)
+        <include refid="visibleInvitations"/>
+    </select>
+
+    <select id="selectVisiblePage" resultMap="invitationListRow">
+        SELECT i.id AS invitation_id,
+               i.trip_id,
+               t.title AS trip_title,
+               t.start_date,
+               t.end_date,
+               <include refid="participantColumns"/>,
+               i.status,
+               i.created_at AS requested_at,
+               i.responded_at
+        <include refid="visibleInvitations"/>
+        ORDER BY i.created_at DESC, i.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectPendingByTripId" resultMap="pendingInvitationRow">
+        SELECT i.id AS invitation_id,
+               <include refid="participantColumns"/>,
+               i.status,
+               i.created_at AS requested_at
+        <include refid="invitationJoins"/>
+        WHERE i.trip_id = #{tripId}
+          AND i.status = 'PENDING'
+          AND invitee.deleted_at IS NULL
+          AND t.deleted_at IS NULL
+        ORDER BY i.created_at DESC, i.id DESC
+    </select>
+
+    <select id="existsPending" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM trip_invitations
+            WHERE trip_id = #{tripId}
+              AND invitee_user_id = #{inviteeUserId}
+              AND pending_guard = 1
+        )
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO trip_invitations (trip_id, inviter_user_id, invitee_user_id, status, created_at)
+        VALUES (#{tripId}, #{inviterUserId}, #{inviteeUserId}, #{status}, #{createdAt})
+    </insert>
+
+    <select id="findById" resultType="com.tripthread.domain.invitation.domain.TripInvitation">
+        SELECT id, trip_id, inviter_user_id, invitee_user_id, status, created_at
+        FROM trip_invitations
+        WHERE id = #{invitationId}
+    </select>
+
+    <select id="findStatusForUpdate" resultType="com.tripthread.domain.invitation.enums.InvitationStatus">
+        SELECT status
+        FROM trip_invitations
+        WHERE id = #{invitationId}
+        FOR UPDATE
+    </select>
+
+    <update id="updatePendingResponse">
+        UPDATE trip_invitations
+        SET status = #{status}, responded_at = #{respondedAt}
+        WHERE id = #{invitationId}
+          AND status = 'PENDING'
+    </update>
+</mapper>

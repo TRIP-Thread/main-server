@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tripthread.domain.place.mapper.PlaceMapper">
+
+    <sql id="placeColumns">
+        p.id AS place_id, p.name, p.region, p.category, p.address, p.latitude, p.longitude, p.thumbnail_url,
+        EXISTS (SELECT 1 FROM place_bookmarks b WHERE b.user_id = #{userId} AND b.place_id = p.id) AS bookmarked
+    </sql>
+
+    <sql id="placeFilter">
+        <where>
+            <if test="filter.category != null">
+                AND p.category = #{filter.category}
+            </if>
+            <if test="filter.region != null">
+                AND p.region = #{filter.region}
+            </if>
+            <if test="filter.keyword != null">
+                AND (LOCATE(#{filter.keyword}, p.name) > 0
+                  OR LOCATE(#{filter.keyword}, p.region) > 0
+                  OR LOCATE(#{filter.keyword}, p.address) > 0)
+            </if>
+        </where>
+    </sql>
+
+    <select id="countPlaces" resultType="long">
+        SELECT COUNT(*) FROM places p
+        <include refid="placeFilter"/>
+    </select>
+
+    <select id="selectPlaces" resultType="com.tripthread.domain.place.dto.response.PlaceListItem">
+        SELECT <include refid="placeColumns"/>
+        FROM places p
+        <include refid="placeFilter"/>
+        ORDER BY p.id ASC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectPlace" resultType="com.tripthread.domain.place.mapper.PlaceMapper$DetailRow">
+        SELECT <include refid="placeColumns"/>, p.description, s.summary_text, s.summary_type, s.generated_at
+        FROM places p
+        LEFT JOIN place_ai_summaries s ON s.place_id = p.id
+        WHERE p.id = #{placeId}
+    </select>
+
+    <select id="selectPlaceSummaries" resultType="com.tripthread.domain.place.dto.PlaceSummary">
+        SELECT id AS place_id, name, category, thumbnail_url, latitude, longitude
+        FROM places
+        WHERE id IN
+        <foreach collection="placeIds" item="placeId" open="(" separator="," close=")">
+            #{placeId}
+        </foreach>
+    </select>
+
+    <select id="existsPlace" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM places WHERE id = #{placeId})
+    </select>
+
+    <sql id="relatedPosts">
+        FROM posts p
+        LEFT JOIN users u ON u.id = p.author_id AND u.deleted_at IS NULL
+        WHERE p.deleted_at IS NULL
+          AND (p.is_ai_generated = TRUE OR u.id IS NOT NULL)
+          AND EXISTS (
+              SELECT 1 FROM post_images pi
+              WHERE pi.place_id = #{placeId} AND pi.post_id = p.id
+          )
+    </sql>
+
+    <select id="countPosts" resultType="long">
+        SELECT COUNT(*) <include refid="relatedPosts"/>
+    </select>
+
+    <select id="selectPosts" resultType="com.tripthread.domain.place.mapper.PlaceMapper$PostRow">
+        SELECT p.id AS post_id, p.is_ai_generated AS ai_generated, u.id AS author_id, u.nickname,
+               u.profile_image_url, p.content, p.place_mode,
+               (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS like_count,
+               EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = #{userId}) AS liked,
+               p.created_at, p.updated_at
+        <include refid="relatedPosts"/>
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <!-- 페이지에 포함된 게시물은 다른 장소가 연결된 사진까지 순서대로 반환한다. -->
+    <select id="selectImages" resultType="com.tripthread.domain.place.mapper.PlaceMapper$ImageRow">
+        SELECT pi.post_id, pi.id AS post_image_id, pi.image_url, pi.sort_order, pi.place_id, p.name, p.category
+        FROM post_images pi
+        JOIN places p ON p.id = pi.place_id
+        WHERE pi.post_id IN
+        <foreach collection="postIds" item="postId" open="(" separator="," close=")">
+            #{postId}
+        </foreach>
+        ORDER BY pi.post_id, pi.sort_order
+    </select>
+
+    <!-- 중복 저장은 최초 저장 시각을 유지하고, 그 외 제약 위반은 그대로 전파한다. -->
+    <insert id="insertBookmark">
+        INSERT INTO place_bookmarks (user_id, place_id, created_at)
+        VALUES (#{userId}, #{placeId}, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR))
+        ON DUPLICATE KEY UPDATE created_at = created_at
+    </insert>
+
+    <delete id="deleteBookmark">
+        DELETE FROM place_bookmarks
+        WHERE user_id = #{userId} AND place_id = #{placeId}
+    </delete>
+
+    <select id="countBookmarks" resultType="long">
+        SELECT COUNT(*) FROM place_bookmarks WHERE user_id = #{userId}
+    </select>
+
+    <select id="selectBookmarkedPlaces" resultType="com.tripthread.domain.place.mapper.PlaceMapper$BookmarkRow">
+        SELECT p.id AS place_id, p.name, p.region, p.category, p.address, p.thumbnail_url,
+               b.created_at AS bookmarked_at
+        FROM place_bookmarks b
+        JOIN places p ON p.id = b.place_id
+        WHERE b.user_id = #{userId}
+        ORDER BY b.created_at DESC, b.place_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+</mapper>

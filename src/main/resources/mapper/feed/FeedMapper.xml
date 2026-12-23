@@ -54,6 +54,21 @@
         ORDER BY i.post_id, i.sort_order
     </select>
 
+    <select id="selectCourseCounts" resultType="com.tripthread.domain.feed.mapper.FeedMapper$CourseCount">
+        SELECT post_id, COUNT(DISTINCT day_number) AS day_count, COUNT(*) AS place_count
+        FROM post_course_places
+        WHERE post_id IN <include refid="idList"/>
+        GROUP BY post_id
+    </select>
+
+    <select id="selectCoursePlaces" resultType="com.tripthread.domain.feed.mapper.FeedMapper$CourseRow">
+        SELECT c.day_number, c.visit_order, c.place_id, p.name, p.category
+        FROM post_course_places c
+        JOIN places p ON p.id = c.place_id
+        WHERE c.post_id = #{postId}
+        ORDER BY c.day_number, c.visit_order
+    </select>
+
     <!-- 삭제된 원본도 식별하되 본문과 사진은 조회하지 않는다. -->
     <select id="selectShareRows" resultType="com.tripthread.domain.feed.mapper.FeedMapper$ShareRow">
         SELECT p.id AS post_id, NOT (<include refid="visible"/>) AS deleted,

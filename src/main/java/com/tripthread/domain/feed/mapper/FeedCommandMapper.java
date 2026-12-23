@@ -23,12 +23,17 @@ public interface FeedCommandMapper {
     record NewImage(long placeId, String imageUrl) {
     }
 
+    record NewCoursePlace(int dayNumber, int visitOrder, long placeId) {
+    }
+
     record LockedPost(Long authorId, boolean aiGenerated) {
     }
 
     int insertPost(NewPost post);
 
     int insertImages(@Param("postId") long postId, @Param("images") List<NewImage> images);
+
+    int insertCoursePlaces(@Param("postId") long postId, @Param("places") List<NewCoursePlace> places);
 
     Long selectStoredPostId(long postId);
 

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.feed.service.PostCourseService;
 import com.tripthread.domain.place.enums.PlaceCategory;
 import com.tripthread.domain.user.dto.response.UserPostSummaryResponse;
 import com.tripthread.domain.user.dto.response.UserPostSummaryResponse.PlaceMode;
@@ -36,6 +37,9 @@ class UserQueryServiceImplTest {
 
     @Mock
     private UserQueryMapper queries;
+
+    @Mock
+    private PostCourseService courses;
 
     @InjectMocks
     private UserQueryServiceImpl service;

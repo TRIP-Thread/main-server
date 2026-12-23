@@ -1,14 +1,19 @@
 package com.tripthread.domain.feed.service;
 
 import com.tripthread.domain.feed.dto.request.CreatePostRequest;
+import com.tripthread.domain.feed.dto.request.PostCourseRequest;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse;
 import com.tripthread.domain.feed.dto.response.PostLikeResponse;
 import com.tripthread.domain.feed.enums.PostPlaceMode;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper.LockedPost;
+import com.tripthread.domain.feed.mapper.FeedCommandMapper.NewCoursePlace;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper.NewImage;
 import com.tripthread.domain.feed.mapper.FeedCommandMapper.NewPost;
 import com.tripthread.domain.place.service.PlaceService;
+import com.tripthread.domain.plan.dto.DayPlaces;
+import com.tripthread.domain.plan.service.PlanService;
+import com.tripthread.domain.trip.service.TripService;
 import com.tripthread.domain.user.service.UserService;
 import com.tripthread.domain.user.service.UserSummaryService;
 import com.tripthread.global.error.BusinessException;
@@ -43,6 +48,8 @@ public class FeedCommandServiceImpl implements FeedCommandService {
     private final FeedCommandMapper mapper;
     private final FeedService feed;
     private final PlaceService places;
+    private final PlanService plans;
+    private final TripService trips;
     private final UserSummaryService summaries;
     private final UserService users;
     private final FileStorageService storage;
@@ -55,6 +62,10 @@ public class FeedCommandServiceImpl implements FeedCommandService {
             throw new BusinessException(ErrorCode.FEED_IMAGE_COUNT_INVALID);
         }
         List<Long> placeIds = mapPlaces(request.placeMode(), request.placeIds(), images.size());
+        PostCourseRequest course = request.course();
+        if (course != null) {
+            course.validate();
+        }
         var upload = new PostUpload();
         try {
             var outside = new TransactionTemplate(transactionManager);
@@ -69,11 +80,21 @@ public class FeedCommandServiceImpl implements FeedCommandService {
                 }
             });
 
-            return new TransactionTemplate(transactionManager).execute(status -> {
+            var write = new TransactionTemplate(transactionManager);
+            write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            return write.execute(status -> {
+                // 탈퇴와 동일하게 방을 먼저 잠근다. 작성자 확인 후 PLAN이 멤버십과 버전을 검증한다.
+                if (course != null && !trips.lockActiveTrip(course.tripId())) {
+                    throw new BusinessException(ErrorCode.TRIP_NOT_FOUND);
+                }
                 lockActiveUser(userId);
+                List<NewCoursePlace> stops = course == null ? List.of() : selectCourse(course, userId);
                 var post = new NewPost(userId, request.content(), request.placeMode());
                 if (mapper.insertPost(post) != 1 || post.getId() == null
                         || mapper.insertImages(post.getId(), upload.images) != images.size()) {
+                    throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR);
+                }
+                if (!stops.isEmpty() && mapper.insertCoursePlaces(post.getId(), stops) != stops.size()) {
                     throw new BusinessException(ErrorCode.COMMON_INTERNAL_ERROR);
                 }
                 PostDetailResponse detail = feed.getPost(userId, post.getId());
@@ -126,6 +147,36 @@ public class FeedCommandServiceImpl implements FeedCommandService {
         lockLikeTarget(userId, postId);
         mapper.deleteLike(userId, postId);
         return new PostLikeResponse(postId, false, mapper.countLikes(postId));
+    }
+
+    private List<NewCoursePlace> selectCourse(PostCourseRequest course, long userId) {
+        List<DayPlaces> plan = plans.getPlanForPostCourse(course.tripId(), userId, course.expectedVersion());
+        List<NewCoursePlace> stops = new ArrayList<>();
+        // 원본을 한 방향으로만 진행해 DAY와 장소 제외만 허용한다.
+        int index = 0;
+        for (var selected : course.days()) {
+            while (index < plan.size() && plan.get(index).dayNumber() < selected.dayNumber()) {
+                index++;
+            }
+            if (index == plan.size() || plan.get(index).dayNumber() != selected.dayNumber()) {
+                throw new BusinessException(ErrorCode.FEED_COURSE_INVALID);
+            }
+            int matched = 0;
+            for (long placeId : plan.get(index).placeIds()) {
+                if (placeId == selected.placeIds().get(matched)) {
+                    matched++;
+                    stops.add(new NewCoursePlace(selected.dayNumber(), matched, placeId));
+                    if (matched == selected.placeIds().size()) {
+                        break;
+                    }
+                }
+            }
+            if (matched != selected.placeIds().size()) {
+                throw new BusinessException(ErrorCode.FEED_COURSE_INVALID);
+            }
+            index++;
+        }
+        return stops;
     }
 
     private void requireActiveAuthor(long userId) {

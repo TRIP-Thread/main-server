@@ -31,6 +31,10 @@ CREATE DATABASE IF NOT EXISTS trip_thread
 
 생성 후 `src/main/resources/db/schema.sql`을 `trip_thread` DB에 실행합니다.
 
+기존 DB에서는 서버를 갱신하기 전에 [ERD-18](https://github.com/TRIP-Thread/docs/blob/main/database/decisions.md#erd-18-피드-여행-코스-보존-2026-12-23)에 따라
+[실행용 DDL](src/main/resources/db/schema.sql)의 `CREATE TABLE IF NOT EXISTS post_course_places` 구문을 적용합니다.
+코스가 없는 글의 목록과 상세 조회에도 이 테이블이 필요합니다. 기존 게시물 데이터는 그대로 유지합니다.
+
 ### 2. 로컬 설정 파일 생성 (Git 미추적)
 
 `src/main/resources/application-local.yml.example`을 복사하여 `application-local.yml`을 생성하고 로컬 DB·JWT·SMTP·AI 키를 입력합니다.
@@ -121,6 +125,19 @@ DB 환경변수가 없거나 전용 스키마 이름 규칙을 만족하지 않�
 
 AI 원본과 채팅 공유 참조는 보존합니다. 적용 과정은 저장된 추천안만 읽으며 LLM을 호출하지 않습니다.
 AI 생성·관리의 공동 일정 조회는 기존 `PlanService.getPlan()` 연동을 사용합니다.
+
+## 피드 여행 코스 MySQL 통합 테스트
+
+테스트 전용 `feed_it_*` 스키마에 [실행용 DDL](src/main/resources/db/schema.sql)을 적용합니다.
+`CREATE DATABASE`와 `USE`의 DB 이름을 모두 테스트 스키마명으로 바꿉니다.
+`FEED_IT_DB_URL`, `FEED_IT_DB_USERNAME`, `FEED_IT_DB_PASSWORD`를 테스트 DB에 맞게 설정한 뒤 아래 명령을 실행합니다.
+
+```powershell
+.\mvnw.cmd -B "-Dtest=FeedMySqlIntegrationTest,FeedCommandMySqlIntegrationTest" test
+```
+
+코스는 [피드 API 명세](https://github.com/TRIP-Thread/docs/blob/main/api/place-feed.md)의 `course`로 선택 첨부합니다.
+등록 후 여행방이 바뀌어도 게시 당시의 DAY와 방문 순서는 유지됩니다. 채팅에 공유되는 장소는 기존 사진 태그 기준입니다.
 
 ## 공동 일정 MySQL 통합 테스트
 

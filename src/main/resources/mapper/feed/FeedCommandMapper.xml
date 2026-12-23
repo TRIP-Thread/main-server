@@ -15,6 +15,13 @@
         </foreach>
     </insert>
 
+    <insert id="insertCoursePlaces">
+        INSERT INTO post_course_places (post_id, day_number, visit_order, place_id) VALUES
+        <foreach collection="places" item="place" separator=",">
+            (#{postId}, #{place.dayNumber}, #{place.visitOrder}, #{place.placeId})
+        </foreach>
+    </insert>
+
     <!-- 논리 삭제된 게시물도 파일을 보존한다. 미완료 INSERT와 경합하면 부재로 오인하지 않도록 즉시 실패한다. -->
     <select id="selectStoredPostId" resultType="java.lang.Long">
         SELECT id FROM posts WHERE id = #{postId} FOR SHARE NOWAIT

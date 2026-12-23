@@ -1,8 +1,9 @@
 -- ============================================================================
 -- TRIP Thread MySQL 8.x Schema DDL
--- Source of Truth: TRIP-Thread/docs의 database/schema.dbml (v1.2, 7개 도메인 · 19개 테이블)
--- ERD baseline: https://github.com/TRIP-Thread/docs/blob/a7a7ff0eb495c98b570b109a380b95980ef755b0/database/schema.dbml
+-- Source of Truth: TRIP-Thread/docs의 database/schema.dbml (v1.3, 7개 도메인 · 20개 테이블)
+-- ERD baseline: https://github.com/TRIP-Thread/docs/blob/70a6a8c8c13b591dc310f3f5cc07882b0d9a5bdb/database/schema.dbml
 -- 기존 DB의 이메일 인증 실패 횟수 컬럼 추가 방법은 docs/database/decisions.md ERD-17 참조
+-- 기존 DB는 ERD-18에 따라 배포 전에 post_course_places 테이블을 추가한다.
 -- Database: trip_thread (utf8mb4 / utf8mb4_0900_ai_ci / InnoDB)
 -- ============================================================================
 
@@ -148,6 +149,17 @@ CREATE TABLE IF NOT EXISTS post_images (
     INDEX idx_post_images_place_post (place_id, post_id),
     CONSTRAINT fk_post_images_post FOREIGN KEY (post_id) REFERENCES posts (id),
     CONSTRAINT fk_post_images_place FOREIGN KEY (place_id) REFERENCES places (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS post_course_places (
+    post_id     BIGINT NOT NULL,
+    day_number  INT NOT NULL,
+    visit_order INT NOT NULL,
+    place_id    BIGINT NOT NULL,
+    PRIMARY KEY (post_id, day_number, visit_order),
+    UNIQUE KEY uk_post_course_places_post_place (post_id, place_id),
+    CONSTRAINT fk_post_course_places_post FOREIGN KEY (post_id) REFERENCES posts (id),
+    CONSTRAINT fk_post_course_places_place FOREIGN KEY (place_id) REFERENCES places (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS post_likes (

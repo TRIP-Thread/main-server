@@ -1,6 +1,10 @@
 package com.tripthread.domain.feed.service;
 
 import com.tripthread.domain.feed.dto.PostShareData;
+import com.tripthread.domain.feed.dto.response.CourseSummary;
+import com.tripthread.domain.feed.dto.response.PostCourseResponse;
+import com.tripthread.domain.feed.dto.response.PostCourseResponse.CourseDay;
+import com.tripthread.domain.feed.dto.response.PostCourseResponse.CoursePlace;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse.DetailImage;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse.DetailPlace;
@@ -18,6 +22,8 @@ import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
 import com.tripthread.global.response.PageResponse;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,6 +43,7 @@ public class FeedServiceImpl implements FeedService {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final FeedMapper mapper;
+    private final PostCourseService courses;
     private final PlaceService placeService;
 
     @Override
@@ -58,8 +65,10 @@ public class FeedServiceImpl implements FeedService {
         List<Long> ids = posts.stream().map(PostRow::postId).toList();
         Map<Long, List<ImageRow>> images = mapper.selectImages(ids).stream()
                 .collect(Collectors.groupingBy(ImageRow::postId));
+        Map<Long, CourseSummary> summaries = courses.getSummaries(ids);
         List<PostSummaryResponse> items = posts.stream()
-                .map(post -> toSummary(userId, post, images.getOrDefault(post.postId(), List.of())))
+                .map(post -> toSummary(userId, post, images.getOrDefault(post.postId(), List.of()),
+                        summaries.get(post.postId())))
                 .toList();
         return PageResponse.of(items, page, size, total);
     }
@@ -76,20 +85,35 @@ public class FeedServiceImpl implements FeedService {
                 .toList();
         UserSummary author = authorOf(post);
         return new PostDetailResponse(
-                postId, post.aiGenerated(), author, post.content(), post.placeMode(), images,
+                postId, post.aiGenerated(), author, post.content(), post.placeMode(), images, loadCourse(postId),
                 post.likeCount(), post.liked(), author != null && author.userId() == userId,
                 post.createdAt().atZone(KST).toOffsetDateTime(), post.updatedAt().atZone(KST).toOffsetDateTime()
         );
     }
 
-    private static PostSummaryResponse toSummary(long userId, PostRow post, List<ImageRow> rows) {
+    private @Nullable PostCourseResponse loadCourse(long postId) {
+        Map<Integer, List<CoursePlace>> days = new LinkedHashMap<>();
+        for (var row : mapper.selectCoursePlaces(postId)) {
+            days.computeIfAbsent(row.dayNumber(), ignored -> new ArrayList<>())
+                    .add(new CoursePlace(row.placeId(), row.name(), row.category(), row.visitOrder()));
+        }
+        if (days.isEmpty()) {
+            return null;
+        }
+        return new PostCourseResponse(days.entrySet().stream()
+                .map(day -> new CourseDay(day.getKey(), day.getValue()))
+                .toList());
+    }
+
+    private static PostSummaryResponse toSummary(long userId, PostRow post, List<ImageRow> rows,
+            CourseSummary courseSummary) {
         List<SummaryImage> images = rows.stream()
                 .map(row -> new SummaryImage(row.postImageId(), row.imageUrl(), row.sortOrder(),
                         new SummaryPlace(row.placeId(), row.name(), row.category())))
                 .toList();
         UserSummary author = authorOf(post);
         return new PostSummaryResponse(
-                post.postId(), post.aiGenerated(), author, post.content(), post.placeMode(), images,
+                post.postId(), post.aiGenerated(), author, post.content(), post.placeMode(), images, courseSummary,
                 post.likeCount(), post.liked(), author != null && author.userId() == userId,
                 post.createdAt().atZone(KST).toOffsetDateTime(), post.updatedAt().atZone(KST).toOffsetDateTime()
         );

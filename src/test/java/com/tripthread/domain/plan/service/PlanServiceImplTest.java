@@ -6,6 +6,8 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.plan.domain.PlanPlacement;
+import com.tripthread.domain.plan.dto.DayPlaces;
 import com.tripthread.domain.plan.dto.request.AddPlanPlaceRequest;
 import com.tripthread.domain.plan.dto.response.AddPlanPlaceResponse;
 import com.tripthread.domain.plan.dto.response.PlanPlace;
@@ -39,6 +41,34 @@ class PlanServiceImplTest {
 
     @InjectMocks
     private PlanServiceImpl planService;
+
+    @Test
+    void postCourseReadsOnlyOrderedDayIdsWithoutAdvancingVersion() {
+        var trip = Trip.builder().id(TRIP_ID).startDate(START_DATE).endDate(START_DATE.plusDays(2))
+                .planningVersion(4).build();
+        when(tripService.requireActiveMemberForUpdate(TRIP_ID, USER_ID)).thenReturn(trip);
+        when(planScheduleMapper.selectDayPlacements(TRIP_ID)).thenReturn(List.of(
+                new PlanPlacement(30L, 1, 1), new PlanPlacement(10L, 1, 2), new PlanPlacement(20L, 3, 1)));
+
+        assertThat(planService.getPlanForPostCourse(TRIP_ID, USER_ID, 4L))
+                .containsExactly(new DayPlaces(1, List.of(30L, 10L)), new DayPlaces(3, List.of(20L)));
+        var order = inOrder(tripService, planScheduleMapper);
+        order.verify(tripService).requireActiveMemberForUpdate(TRIP_ID, USER_ID);
+        order.verify(planScheduleMapper).selectDayPlacements(TRIP_ID);
+        order.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void stalePostCourseReportsVersionBeforeReadingPlacements() {
+        var trip = Trip.builder().id(TRIP_ID).planningVersion(5).build();
+        when(tripService.requireActiveMemberForUpdate(TRIP_ID, USER_ID)).thenReturn(trip);
+        assertThatThrownBy(() -> planService.getPlanForPostCourse(TRIP_ID, USER_ID, 4L))
+                .isInstanceOfSatisfying(BusinessException.class, error -> {
+                    assertThat(error.getErrorCode()).isEqualTo(ErrorCode.PLAN_VERSION_CONFLICT);
+                    assertThat(error.getDetails()).containsEntry("currentVersion", 5L);
+                });
+        verifyNoInteractions(planScheduleMapper);
+    }
 
     @Test
     void returnsCandidatesAndEveryDayIncludingEmptyDays() {

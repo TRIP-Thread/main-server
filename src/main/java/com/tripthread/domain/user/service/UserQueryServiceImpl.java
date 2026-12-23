@@ -1,5 +1,7 @@
 package com.tripthread.domain.user.service;
 
+import com.tripthread.domain.feed.dto.response.CourseSummary;
+import com.tripthread.domain.feed.service.PostCourseService;
 import com.tripthread.domain.user.dto.response.MyProfileResponse;
 import com.tripthread.domain.user.dto.response.UserPostSummaryResponse;
 import com.tripthread.domain.user.dto.response.UserPostSummaryResponse.ImagePlace;
@@ -32,6 +34,7 @@ public class UserQueryServiceImpl implements UserQueryService {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final UserQueryMapper queryMapper;
+    private final PostCourseService courses;
 
     @Override
     public MyProfileResponse getMyProfile(long viewerId) {
@@ -87,10 +90,12 @@ public class UserQueryServiceImpl implements UserQueryService {
         List<PostRow> posts = queryMapper.selectPosts(userId, viewerId, offset, size);
         Map<Long, List<PostImage>> images = imagesByPost(posts);
         UserSummary author = profile.toSummary();
+        Map<Long, CourseSummary> summaries = courses.getSummaries(posts.stream().map(PostRow::postId).toList());
         List<UserPostSummaryResponse> items = posts.stream()
                 .map(post -> new UserPostSummaryResponse(
                         post.postId(), post.aiGenerated(), author, post.content(), post.placeMode(),
-                        images.getOrDefault(post.postId(), List.of()), post.likeCount(), post.liked(),
+                        images.getOrDefault(post.postId(), List.of()), summaries.get(post.postId()),
+                        post.likeCount(), post.liked(),
                         viewerId == userId, post.createdAt().atZone(KST).toOffsetDateTime(),
                         post.updatedAt().atZone(KST).toOffsetDateTime()
                 ))

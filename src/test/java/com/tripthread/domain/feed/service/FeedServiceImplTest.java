@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.tripthread.domain.feed.dto.response.CourseSummary;
 import com.tripthread.domain.feed.enums.PostPlaceMode;
 import com.tripthread.domain.feed.mapper.FeedMapper;
 import com.tripthread.domain.feed.mapper.FeedMapper.ImageRow;
@@ -32,6 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class FeedServiceImplTest {
 
     @Mock private FeedMapper mapper;
+    @Mock private PostCourseService courses;
     @Mock private PlaceService places;
     @InjectMocks private FeedServiceImpl service;
 
@@ -47,11 +49,13 @@ class FeedServiceImplTest {
                 new ImageRow(9, 3, "a", 1, 8, "공원", PlaceCategory.ATTRACTION, "길", "park"),
                 new ImageRow(9, 2, "b", 2, 4, "카페", PlaceCategory.CAFE, "로", "cafe")));
 
+        when(courses.getSummaries(List.of(9L, 5L))).thenReturn(Map.of(9L, new CourseSummary(2, 7)));
         var page = service.findPosts(700, 1, 2);
         assertThat(page.hasNext()).isTrue();
         var mine = page.items().getFirst();
         assertThat(mine.author().nickname()).isEqualTo("여행자");
         assertThat(mine.mine()).isTrue();
+        assertThat(mine.courseSummary()).isEqualTo(new CourseSummary(2, 7));
         assertThat(mine.liked()).isTrue();
         assertThat(mine.likeCount()).isEqualTo(2);
         assertThat(mine.images()).extracting(i -> i.place().placeId()).containsExactly(8L, 4L);
@@ -59,9 +63,12 @@ class FeedServiceImplTest {
         var ai = page.items().getLast();
         assertThat(ai.aiGenerated()).isTrue();
         assertThat(ai.author()).isNull();
+        assertThat(ai.courseSummary()).isNull();
         assertThat(ai.mine()).isFalse();
         assertThat(ai.liked()).isFalse();
         verify(mapper).selectImages(List.of(9L, 5L));
+        verify(courses).getSummaries(List.of(9L, 5L));
+        verifyNoMoreInteractions(courses);
     }
 
     @Test

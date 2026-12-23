@@ -369,7 +369,7 @@ class AiItineraryMySqlIntegrationTest {
         answer(kept, () -> {});
         generation.generate(trip, member, base, "카페 먼저");
         var prompts = ArgumentCaptor.forClass(Prompt.class);
-        verify(chat, times(3)).call(prompts.capture());
+        verify(chat, times(4)).call(prompts.capture());
         var tool = (ToolResponseMessage) prompts.getAllValues().get(1).getLastUserOrToolResponseMessage();
         var schedule = json.readTree(tool.getResponses().getFirst().responseData());
         assertThat(schedule.path("base").size()).isOne();
@@ -390,7 +390,7 @@ class AiItineraryMySqlIntegrationTest {
             assertThat(a.get(12, SECONDS)).isNotEqualTo(b.get(12, SECONDS));
         }
         assertThat(logCount(trip, "SUCCEEDED")).isOne();
-        verify(chat, times(3)).call(any());
+        verify(chat, times(4)).call(any());
     }
 
     private boolean raceGeneration(long userId, Long base, CyclicBarrier barrier, CompletableFuture<Void> rejected)
@@ -584,6 +584,9 @@ class AiItineraryMySqlIntegrationTest {
                 var call = new ToolCall("call_" + name, "function", name, "{}");
                 var message = AssistantMessage.builder().toolCalls(List.of(call)).build();
                 return new ChatResponse(List.of(new Generation(message)));
+            }
+            if (prompt.getInstructions().getFirst().getText().contains("제약조건을 추출")) {
+                return new ChatResponse(List.of(new Generation(new AssistantMessage("{\"rules\":[]}"))));
             }
             beforeResult.run();
             String output = """

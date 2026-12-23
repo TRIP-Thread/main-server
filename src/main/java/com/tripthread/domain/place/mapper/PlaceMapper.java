@@ -1,5 +1,6 @@
 package com.tripthread.domain.place.mapper;
 
+import com.tripthread.domain.place.dto.PlaceItineraryContext;
 import com.tripthread.domain.place.dto.PlaceSummary;
 import com.tripthread.domain.place.dto.response.PlaceListItem;
 import com.tripthread.domain.place.enums.PlaceCategory;
@@ -41,6 +42,8 @@ public interface PlaceMapper {
     DetailRow selectPlace(@Param("userId") long userId, @Param("placeId") long placeId);
 
     List<PlaceSummary> selectPlaceSummaries(@Param("placeIds") List<Long> placeIds);
+
+    List<PlaceItineraryContext> selectPlaceItineraryContexts(@Param("placeIds") List<Long> placeIds);
 
     boolean existsPlace(@Param("placeId") long placeId);
 

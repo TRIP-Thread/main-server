@@ -1,0 +1,101 @@
+{
+  "userPrompt": "동선 무리 없게 해줘",
+  "places": {
+    "1": {
+      "name": "가문이오름(감은이오름)",
+      "category": "ATTRACTION"
+    },
+    "2": {
+      "name": "가세오름",
+      "category": "ATTRACTION"
+    },
+    "3": {
+      "name": "가시리국산화풍력발전단지",
+      "category": "ATTRACTION"
+    },
+    "4": {
+      "name": "가을동화 감귤밭",
+      "category": "ATTRACTION"
+    },
+    "5": {
+      "name": "각시바위오름",
+      "category": "ATTRACTION"
+    },
+    "6": {
+      "name": "감따남",
+      "category": "CAFE"
+    },
+    "7": {
+      "name": "가시오름",
+      "category": "ATTRACTION"
+    },
+    "8": {
+      "name": "나비정원",
+      "category": "CAFE"
+    },
+    "9": {
+      "name": "날쌘카페 제주그림카페점",
+      "category": "CAFE"
+    }
+  },
+  "original": {
+    "title": "제주 3일, 가까운 장소끼리 묶은 여유로운 일정",
+    "summaryReason": "등록된 날짜와 순서는 유지하고, 미배정 장소는 기존 일정과 가까운 날에 배치했습니다. 동쪽 일정은 1일 차에, 남서쪽과 서쪽 장소는 2·3일 차에 나누어 이동 부담을 줄였습니다.",
+    "visits": [
+      {
+        "placeId": 1,
+        "dayNumber": 1,
+        "visitOrder": 1,
+        "reason": "1일 차 동쪽 일정의 시작 장소입니다."
+      },
+      {
+        "placeId": 2,
+        "dayNumber": 1,
+        "visitOrder": 2,
+        "reason": "앞 장소와 가까워 이동을 줄일 수 있습니다."
+      },
+      {
+        "placeId": 3,
+        "dayNumber": 1,
+        "visitOrder": 3,
+        "reason": "앞선 두 장소와 인접해 동쪽 일정을 이어가기 좋습니다."
+      },
+      {
+        "placeId": 4,
+        "dayNumber": 2,
+        "visitOrder": 1,
+        "reason": "2일 차 일정을 시작하고 서쪽 방향으로 이동합니다."
+      },
+      {
+        "placeId": 5,
+        "dayNumber": 2,
+        "visitOrder": 2,
+        "reason": "앞 장소에서 이어 방문하기 적당한 위치입니다."
+      },
+      {
+        "placeId": 6,
+        "dayNumber": 2,
+        "visitOrder": 3,
+        "reason": "앞 장소와 가까운 카페로, 이동을 최소화하며 쉬어가기 좋습니다."
+      },
+      {
+        "placeId": 7,
+        "dayNumber": 3,
+        "visitOrder": 1,
+        "reason": "3일 차 남서쪽 일정의 시작 장소입니다."
+      },
+      {
+        "placeId": 8,
+        "dayNumber": 3,
+        "visitOrder": 2,
+        "reason": "앞 장소와 가까운 카페를 이어 방문하도록 배치했습니다."
+      },
+      {
+        "placeId": 9,
+        "dayNumber": 3,
+        "visitOrder": 3,
+        "reason": "남서쪽에서 동쪽으로 이동하며 마지막에 들르도록 배치했습니다."
+      }
+    ]
+  }
+}

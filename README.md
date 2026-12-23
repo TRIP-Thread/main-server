@@ -15,6 +15,12 @@ TRIP Thread 백엔드 API, WebSocket/STOMP 실시간 채팅 및 Spring AI 서버
 
 ## Getting Started (로컬 개발 환경)
 
+### 공동 일정 자동차 경로 (선택)
+
+서버 실행 환경에 카카오 REST API 키를 `KAKAO_REST_API_KEY`로 설정합니다. [카카오모빌리티 다중 경유지 길찾기](https://developers.kakaomobility.com/guide/navi-api/waypoints) 사용 권한과 호출 한도를 확인하세요. 활성 멤버가 DAY별 경로를 요청할 때 등록된 2~32곳의 좌표만 전송합니다. 키 미설정이나 외부 오류 시 경로 조회만 `503 PLAN_ROUTE_UNAVAILABLE`을 반환합니다.
+
+검증 시 로그인한 멤버로 공동 일정을 열고 전체 지도와 개별 DAY의 도로 경로를 확인합니다. 방문 순서와 구간 수, 거리와 시간 합계, 변경 이전 버전의 409 응답을 확인합니다.
+
 ### 1. MySQL 데이터베이스 및 스키마 생성
 
 ```sql

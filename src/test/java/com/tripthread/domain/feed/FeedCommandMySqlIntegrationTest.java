@@ -7,6 +7,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tripthread.domain.feed.dto.PostShareData;
 import com.tripthread.domain.feed.dto.request.CreatePostRequest;
+import com.tripthread.domain.feed.dto.request.PostCourseRequest;
+import com.tripthread.domain.feed.dto.request.PostCourseRequest.CourseDayRequest;
+import com.tripthread.domain.feed.dto.response.CourseSummary;
+import com.tripthread.domain.feed.dto.response.PostCourseResponse.CourseDay;
+import com.tripthread.domain.feed.dto.response.PostCourseResponse.CoursePlace;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse;
 import com.tripthread.domain.feed.dto.response.PostDetailResponse.DetailImage;
 import com.tripthread.domain.feed.dto.response.PostLikeResponse;
@@ -14,7 +19,9 @@ import com.tripthread.domain.feed.mapper.FeedCommandMapper;
 import com.tripthread.domain.feed.service.FeedCommandService;
 import com.tripthread.domain.feed.service.FeedService;
 import com.tripthread.domain.feed.service.PostWithdrawalService;
+import com.tripthread.domain.place.service.PlaceService;
 import com.tripthread.domain.user.service.UserAccountService;
+import com.tripthread.domain.user.service.UserQueryService;
 import com.tripthread.global.error.BusinessException;
 import com.tripthread.global.error.ErrorCode;
 import java.io.IOException;
@@ -70,6 +77,8 @@ class FeedCommandMySqlIntegrationTest {
 
     @Autowired private FeedCommandService commands;
     @Autowired private FeedService feed;
+    @Autowired private PlaceService places;
+    @Autowired private UserQueryService profiles;
     @Autowired private UserAccountService accounts;
     @Autowired private PostWithdrawalService withdrawal;
     @Autowired private PasswordEncoder passwords;
@@ -114,11 +123,14 @@ class FeedCommandMySqlIntegrationTest {
                     WHERE trip_id IN (SELECT id FROM trips WHERE created_by_user_id = 701)
                     """);
             jdbc.update("DELETE FROM chat_messages WHERE sender_user_id = 701");
-            jdbc.update("DELETE FROM trips WHERE created_by_user_id = 701");
+            jdbc.update("DELETE FROM trip_plan_places WHERE trip_id = 706 AND added_by_user_id = 701");
+            jdbc.update("DELETE FROM trip_members WHERE trip_id = 706 AND user_id = 701");
+            jdbc.update("DELETE FROM post_course_places WHERE post_id IN (SELECT id FROM posts WHERE author_id = 701)");
+            jdbc.update("DELETE FROM trips WHERE created_by_user_id = 701 OR (id = 706 AND created_by_user_id = 702)");
             jdbc.update("DELETE FROM post_likes WHERE user_id IN (701, 702)");
             jdbc.update("DELETE FROM post_images WHERE post_id IN (SELECT id FROM posts WHERE author_id = 701)");
             jdbc.update("DELETE FROM posts WHERE author_id = 701");
-            jdbc.update("DELETE FROM places WHERE id IN (712, 713)");
+            jdbc.update("DELETE FROM places WHERE id BETWEEN 712 AND 720 AND external_id = CONCAT('feed', id)");
             jdbc.update("DELETE FROM users WHERE id IN (701, 702)");
         });
     }
@@ -390,6 +402,154 @@ class FeedCommandMySqlIntegrationTest {
         var invalid = new MockMultipartFile("images", name, type, new byte[size]);
         assertThatThrownBy(() -> commands.createPost(701, REQUEST, List.of(IMAGE, invalid)))
                 .satisfies(ex -> assertError(ex, code));
+    }
+
+    private void insertCourseTrip() {
+        jdbc.update("""
+                INSERT INTO trips (id, title, start_date, end_date, created_by_user_id, planning_version)
+                VALUES (706, '비공개 여행방', '2026-12-01', '2026-12-03', 701, 4)
+                """);
+        jdbc.update("INSERT INTO trip_members (trip_id, user_id) VALUES (706, 701)");
+        jdbc.update("""
+                INSERT INTO places (id, external_id, name, region, category, address, latitude, longitude, thumbnail_url)
+                VALUES (714, 'feed714', '제외', '제주', 'CAFE', '길', 33, 126, 'a.jpg'),
+                       (715, 'feed715', '공원', '제주', 'ATTRACTION', '길', 33, 126, 'b.jpg'),
+                       (716, 'feed716', '후보', '제주', 'CAFE', '길', 33, 126, 'c.jpg')
+                """);
+        jdbc.update("""
+                INSERT INTO trip_plan_places (trip_id, place_id, day_number, visit_order, added_by_user_id)
+                VALUES (706, 715, 3, 1, 701), (706, 713, 1, 3, 701), (706, 714, 1, 2, 701),
+                       (706, 712, 1, 1, 701), (706, 716, NULL, NULL, 701)
+                """);
+    }
+
+    private static CreatePostRequest withCourse(long version, CourseDayRequest... days) {
+        return new CreatePostRequest("여행", SINGLE, List.of(712L), new PostCourseRequest(706L, version, List.of(days)));
+    }
+
+    @Test
+    void sharesSelectedDaysIndependentlyOfPhotoTagsAndSourceTrip() {
+        insertCourseTrip();
+        for (long placeId = 717; placeId <= 720; placeId++) {
+            jdbc.update("""
+                    INSERT INTO places (id, external_id, name, region, category, address, latitude, longitude, thumbnail_url)
+                    VALUES (?, ?, '카페', '제주', 'CAFE', '길', 33, 126, 'cafe.jpg')
+                    """, placeId, "feed" + placeId);
+            jdbc.update("""
+                    INSERT INTO trip_plan_places (trip_id, place_id, day_number, visit_order, added_by_user_id)
+                    VALUES (706, ?, 3, ?, 701)
+                    """, placeId, placeId - 715);
+        }
+        // 작성자가 만든 방이 아니어도 현재 참여 중이면 첨부할 수 있다.
+        jdbc.update("UPDATE trips SET created_by_user_id = 702 WHERE id = 706");
+        var request = withCourse(4, new CourseDayRequest(1, List.of(712L, 713L)),
+                new CourseDayRequest(3, List.of(715L, 717L, 718L, 719L, 720L)));
+        var created = commands.createPost(701, request, List.of(IMAGE, IMAGE));
+        long postId = created.postId();
+        var days = created.course().days();
+        assertThat(days).extracting(CourseDay::dayNumber).containsExactly(1, 3);
+        assertThat(days.getFirst().places()).extracting(CoursePlace::placeId).containsExactly(712L, 713L);
+        assertThat(days.getFirst().places()).extracting(CoursePlace::visitOrder).containsExactly(1, 2);
+        assertThat(days.getLast().places()).extracting(CoursePlace::visitOrder).containsExactly(1, 2, 3, 4, 5);
+        assertThat(jdbc.queryForObject("SELECT planning_version FROM trips WHERE id = 706", Long.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM trip_plan_places WHERE trip_id = 706", Long.class))
+                .isEqualTo(9);
+        var summary = new CourseSummary(2, 7);
+        var page = feed.findPosts(702, 0, 20);
+        assertThat(page.items()).hasSize(1);
+        assertThat(page.items().getFirst().courseSummary()).isEqualTo(summary);
+        assertThat(profiles.findPosts(702, 701, 0, 20).items().getFirst().courseSummary()).isEqualTo(summary);
+        assertThat(places.findPosts(702, 712, 0, 20).items().getFirst().courseSummary()).isEqualTo(summary);
+        assertThat(places.findPosts(702, 713, 0, 20).items()).isEmpty();
+        assertThat(feed.getPostShareData(postId).placeIds()).containsExactly(712L);
+
+        jdbc.update("DELETE FROM trip_plan_places WHERE trip_id = 706");
+        jdbc.update("UPDATE trip_members SET left_at = NOW() WHERE trip_id = 706");
+        jdbc.update("UPDATE trips SET deleted_at = NOW() WHERE id = 706");
+        assertThat(commands.updatePost(701, postId, "수정").course()).isEqualTo(created.course());
+        assertThat(feed.getPost(702, postId).course()).isEqualTo(created.course());
+        commands.deletePost(701, postId);
+        assertThatThrownBy(() -> feed.getPost(702, postId)).satisfies(ex -> assertError(ex, ErrorCode.FEED_POST_NOT_FOUND));
+    }
+
+    @Test
+    void courseRejectionsPreserveFilesAndReportCurrentVersionBeforeDayValidation() throws IOException {
+        insertCourseTrip();
+        var before = files();
+        var invalid = new CourseDayRequest(4, List.of(716L));
+        assertThatThrownBy(() -> commands.createPost(702, withCourse(1, invalid), List.of(IMAGE)))
+                .satisfies(ex -> assertError(ex, ErrorCode.TRIP_FORBIDDEN));
+        assertThatThrownBy(() -> commands.createPost(701, withCourse(3, invalid), List.of(IMAGE)))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PLAN_VERSION_CONFLICT);
+                    assertThat(ex.getDetails().get("currentVersion")).isEqualTo(4L);
+                });
+        for (var day : List.of(invalid, new CourseDayRequest(1, List.of(716L)), new CourseDayRequest(1, List.of(715L)),
+                new CourseDayRequest(1, List.of(713L, 712L)), new CourseDayRequest(2, List.of(712L)))) {
+            assertThatThrownBy(() -> commands.createPost(701, withCourse(4, day), List.of(IMAGE)))
+                    .satisfies(ex -> assertError(ex, ErrorCode.FEED_COURSE_INVALID));
+        }
+        jdbc.update("UPDATE trips SET deleted_at = NOW() WHERE id = 706");
+        assertThatThrownBy(() -> commands.createPost(701, withCourse(4, invalid), List.of(IMAGE)))
+                .satisfies(ex -> assertError(ex, ErrorCode.TRIP_NOT_FOUND));
+        assertThat(postCount()).isZero();
+        assertThat(files()).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+    @Test
+    void courseWriteRollsBackTogetherWithPostAndUpload() throws IOException {
+        insertCourseTrip();
+        var before = files();
+        long id = new TransactionTemplate(transactions).execute(status -> {
+            var post = commands.createPost(701, withCourse(4, new CourseDayRequest(3, List.of(715L))), List.of(IMAGE));
+            assertThat(post.course().days().getFirst().dayNumber()).isEqualTo(3);
+            status.setRollbackOnly();
+            return post.postId();
+        });
+        assertThat(postCount()).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM post_course_places WHERE post_id = ?", Long.class, id))
+                .isZero();
+        assertThat(files()).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+    @Test
+    void concurrentPlanEditIsVisibleAfterWaitingForTheTripLock() throws Exception {
+        insertCourseTrip();
+        var before = files();
+        var edited = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var change = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                jdbc.update("UPDATE trips SET planning_version = 5 WHERE id = 706");
+                jdbc.update("DELETE FROM trip_plan_places WHERE trip_id = 706 AND place_id = 715");
+                edited.countDown();
+                await(commit);
+            }));
+            await(edited);
+            var request = withCourse(4, new CourseDayRequest(3, List.of(715L)));
+            var creation = executor.submit(() -> commands.createPost(701, request, List.of(IMAGE)));
+            try {
+                assertThatThrownBy(() -> creation.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            } finally {
+                commit.countDown();
+            }
+            change.get(10, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> creation.get(10, TimeUnit.SECONDS))
+                    .satisfies(ex -> assertError(ex.getCause(), ErrorCode.PLAN_VERSION_CONFLICT));
+        }
+        assertThat(postCount()).isZero();
+        assertThat(files()).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+    @Test
+    void withdrawalHidesPublishedCourseAndKeepsPhotoOnlyShareContract() {
+        insertCourseTrip();
+        var request = withCourse(4, new CourseDayRequest(3, List.of(715L)));
+        long id = commands.createPost(701, request, List.of(IMAGE)).postId();
+        assertThat(feed.getPostShareData(id).placeIds()).containsExactly(712L);
+        accounts.withdraw(701, "test-password");
+        assertThatThrownBy(() -> feed.getPost(702, id)).satisfies(ex -> assertError(ex, ErrorCode.FEED_POST_NOT_FOUND));
+        assertThat(feed.findPosts(702, 0, 20).items()).noneMatch(item -> item.postId() == id);
     }
 
     private long postCount() {

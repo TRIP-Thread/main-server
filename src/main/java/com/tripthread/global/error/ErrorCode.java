@@ -73,6 +73,8 @@ public enum ErrorCode {
     PLAN_PLACE_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 해당 여행방 공동 일정에 등록된 장소입니다."),
     PLAN_PLACE_NOT_FOUND(HttpStatus.NOT_FOUND, "공동 일정에 등록되지 않은 장소입니다."),
     PLAN_INVALID_DAY_NUMBER(HttpStatus.BAD_REQUEST, "여행 기간 범위를 벗어난 DAY 번호입니다."),
+    PLAN_ROUTE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "위치가 확인되는 장소 2~32곳으로 구성된 DAY를 선택해 주세요."),
+    PLAN_ROUTE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "자동차 경로를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요."),
     PLAN_VERSION_CONFLICT(HttpStatus.CONFLICT, "다른 멤버가 일정을 먼저 수정했습니다. 최신 일정을 다시 불러와 주세요."),
 
     // AI

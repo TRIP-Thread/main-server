@@ -3,6 +3,7 @@ package com.tripthread.domain.plan.controller;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,9 +13,11 @@ import com.tripthread.domain.plan.dto.request.ApplyAiItineraryRequest;
 import com.tripthread.domain.plan.dto.request.MovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.RemovePlanPlaceRequest;
 import com.tripthread.domain.plan.dto.request.ReorderPlanDayRequest;
+import com.tripthread.domain.plan.dto.response.DayRouteResponse;
 import com.tripthread.domain.plan.dto.response.PlanPlaceChangeResponse;
 import com.tripthread.domain.plan.dto.response.PlanResponse;
 import com.tripthread.domain.plan.dto.response.ReorderPlanDayResponse;
+import com.tripthread.domain.plan.service.DayRouteService;
 import com.tripthread.domain.plan.service.PlanService;
 import com.tripthread.domain.user.enums.UserRole;
 import com.tripthread.global.config.CorsProperties;
@@ -42,7 +45,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(PlanController.class)
+@WebMvcTest({PlanController.class, DayRouteController.class})
 @Import({
         SecurityConfig.class, JwtTokenProvider.class, JwtAuthenticationFilter.class,
         CustomAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class
@@ -59,6 +62,31 @@ class PlanControllerTest {
     private JwtTokenProvider tokens;
     @MockitoBean
     private PlanService service;
+    @MockitoBean
+    private DayRouteService dayRouteService;
+
+    @Test
+    void readsDrivingRouteWithCurrentUserAndVersion() throws Exception {
+        var path = List.of(new DayRouteResponse.Point(33, 126), new DayRouteResponse.Point(33.1, 126.1));
+        var leg = new DayRouteResponse.Leg(3L, 4L, 100, 30, path);
+        when(dayRouteService.getDayRoute(29L, 7L, 2, 0))
+                .thenReturn(new DayRouteResponse(0, 2, 100, 30, List.of(leg)));
+        mockMvc.perform(get("/api/v1/trips/29/plan/days/2/route").param("expectedVersion", "0")
+                        .header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.planningVersion").value(0))
+                .andExpect(jsonPath("$.data.legs[0].toPlaceId").value(4))
+                .andExpect(jsonPath("$.data.legs[0].path[1].latitude").value(33.1));
+    }
+
+    @Test
+    void requiresRouteAuthenticationAndVersion() throws Exception {
+        String path = "/api/v1/trips/29/plan/days/2/route";
+        mockMvc.perform(get(path).param("expectedVersion", "0")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, authorization()))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(dayRouteService);
+    }
 
     @Test
     void acceptsExplicitNullDayAndReturnsCandidateState() throws Exception {

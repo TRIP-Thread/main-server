@@ -32,6 +32,7 @@ import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiChatProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -39,7 +40,8 @@ class ItineraryModelClientTest {
     private final PlanService plans = mock(PlanService.class);
     private final ItineraryChat chat = mock(ItineraryChat.class);
     private final JsonMapper json = JsonMapper.builder().build();
-    private final ItineraryModelClient client = new ItineraryModelClient(chat, plans, json);
+    private final OpenAiChatProperties chatProperties = new OpenAiChatProperties();
+    private final ItineraryModelClient client = new ItineraryModelClient(chat, plans, json, chatProperties);
 
     @Test
     void springAiSendsOnlyScopedToolResultsAndRedactedPreferencesToMockProvider() throws Exception {
@@ -59,12 +61,14 @@ class ItineraryModelClientTest {
             var model = new ItineraryChat("http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "test-only");
             var run = run();
             when(plans.getPlan(789L, 456L)).thenReturn(run.plan());
-            var result = new ItineraryModelClient(model, plans, json).generate(run);
+            var result = new ItineraryModelClient(model, plans, json, chatProperties).generate(run);
             assertThat(result.visits().getFirst().placeId()).isEqualTo(12L);
             verify(plans, times(2)).getPlan(789L, 456L);
             assertThat(requests).hasSize(3);
-            assertThat(requests).allSatisfy(request ->
-                    assertThat(request.path("model").asString()).isEqualTo("gpt-4o-mini"));
+            assertThat(requests).allSatisfy(request -> {
+                assertThat(request.path("model").asString()).isEqualTo("gpt-4o-mini");
+                assertThat(request.path("reasoning_effort").isMissingNode()).isTrue();
+            });
             for (int i = 0; i < 2; i++) {
                 assertThat(requests.get(i).path("tool_choice").asString()).isEqualTo("required");
                 assertThat(requests.get(i).path("tools").size()).isOne();
@@ -118,7 +122,7 @@ class ItineraryModelClientTest {
         server.start();
         try {
             var model = new ItineraryChat("http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "test-only");
-            assertThatThrownBy(() -> new ItineraryModelClient(model, plans, json).generate(run()))
+            assertThatThrownBy(() -> new ItineraryModelClient(model, plans, json, chatProperties).generate(run()))
                     .isInstanceOfSatisfying(RuntimeException.class, error -> {
                         var failure = AiGenerationFailure.classify(error);
                         assertThat(failure.timeout()).isEqualTo(status == 408 || status == 504);
@@ -164,13 +168,64 @@ class ItineraryModelClientTest {
         verify(chat, times(2)).call(any(Prompt.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"gpt-6-luna", "gpt-5.4-nano"})
+    void setsNoneReasoningEffortByDefaultForReasoningModels(String modelName) throws Exception {
+        var requests = recordRequests(modelName, null);
+        assertThat(requests).hasSize(3);
+        assertThat(requests).allSatisfy(request -> {
+            assertThat(request.path("model").asString()).isEqualTo(modelName);
+            assertThat(request.path("reasoning_effort").asString()).isEqualTo("none");
+        });
+    }
+
+    @Test
+    void keepsToolCallsAtNoneWhileRespectingConfiguredFinalReasoningEffort() throws Exception {
+        var requests = recordRequests("gpt-6-luna", "low");
+        assertThat(requests).hasSize(3);
+        assertThat(requests.get(0).path("reasoning_effort").asString()).isEqualTo("none");
+        assertThat(requests.get(1).path("reasoning_effort").asString()).isEqualTo("none");
+        assertThat(requests.get(2).path("reasoning_effort").asString()).isEqualTo("low");
+    }
+
+    private List<JsonNode> recordRequests(String modelName, String configuredReasoningEffort) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var requests = new CopyOnWriteArrayList<JsonNode>();
+        server.createContext("/v1/chat/completions", exchange -> {
+            try (exchange) {
+                requests.add(json.readTree(exchange.getRequestBody()));
+                byte[] body = response(requests.size(), modelName).getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        try {
+            var properties = new OpenAiChatProperties();
+            properties.setModel(modelName);
+            properties.setReasoningEffort(configuredReasoningEffort);
+            var model = new ItineraryChat("http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "test-only");
+            var run = run(modelName);
+            when(plans.getPlan(789L, 456L)).thenReturn(run.plan());
+            new ItineraryModelClient(model, plans, json, properties).generate(run);
+            return List.copyOf(requests);
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private GenerationRun run() {
+        return run("gpt-4o-mini");
+    }
+
+    private GenerationRun run(String modelName) {
         LocalDate date = LocalDate.of(2026, 12, 1);
         var place = new PlanPlace(12L, "카페 private@example.test", "CAFE", "https://private", new BigDecimal("33.1"),
                 new BigDecimal("126.1"), null, null);
         var plan = new PlanResponse(789L, date, date, 1, 7, List.of(place), List.of());
         return new GenerationRun(11L, 456L, 123L, List.of(new Placement(1, 1, 12L)),
-                "여유롭게 010-1234-5678 me@example.test Bearer secret", plan, "gpt-4o-mini", System.nanoTime());
+                "여유롭게 010-1234-5678 me@example.test Bearer secret", plan, modelName, System.nanoTime());
     }
 
     private ChatResponse tool(String name, String args) {
@@ -179,6 +234,10 @@ class ItineraryModelClientTest {
     }
 
     private String response(int step) {
+        return response(step, "gpt-4o-mini");
+    }
+
+    private String response(int step, String modelName) {
         String name = step == 1 ? "registeredPlan" : "placeDetails";
         String answer = """
                 {"title":"여행","summaryReason":"가까운 순서","visits":[
@@ -188,7 +247,7 @@ class ItineraryModelClientTest {
                 ? Map.of("role", "assistant", "tool_calls", List.of(Map.of("id", "call_" + step, "type", "function",
                         "function", Map.of("name", name, "arguments", "{}"))))
                 : Map.of("role", "assistant", "content", answer);
-        return json.writeValueAsString(Map.of("id", "test", "model", "gpt-4o-mini", "created", 1,
+        return json.writeValueAsString(Map.of("id", "test", "model", modelName, "created", 1,
                 "object", "chat.completion", "choices", List.of(Map.of("index", 0,
                         "finish_reason", step < 3 ? "tool_calls" : "stop", "message", message))));
     }
